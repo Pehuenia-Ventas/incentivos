@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<title>Tablero gerencial de supervisores</title>
+<style>
+:root{--bg:#F3F5F8;--card:#FFFFFF;--ink:#15202C;--muted:#5F6B7A;--line:#D9E0EA;--accent:#1F3A5F;--solo:#9AA5B1;--acomp:#1F3A5F;--acomp2:#2E86AB;
+--ok-bg:#D1E7DD;--ok:#0F5132;--warn-bg:#FFF3CD;--warn:#664D03;--bad-bg:#F8D7DA;--bad:#842029;--pos:#198754;--neg:#B02A37}
+@media (prefers-color-scheme:dark){:root{--bg:#0F151D;--card:#17202B;--ink:#E7ECF3;--muted:#8F9BAD;--line:#2A3646;--accent:#8FB3E8;--solo:#5E6B7B;--acomp:#7FA7E0;--acomp2:#4FB3D9;
+--ok-bg:#163A2A;--ok:#8FD9B0;--warn-bg:#3D3313;--warn:#F2D27A;--bad-bg:#43191E;--bad:#F2A3AB;--pos:#5CC98B;--neg:#F07A85;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:22px;margin:4px 0 2px;color:var(--accent);text-wrap:balance}
+.sub{color:var(--muted);font-size:12px;margin:0 0 14px}
+.filters{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:10px 0 12px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.filters label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.filters select,.filters input{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:120px}
+.filters button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:22px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.kpi .t{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kpi .v{font-size:30px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+.kpi .v.pos{color:var(--pos)}.kpi .v.neg{color:var(--neg)}
+.kpi .n{font-size:11px;color:var(--muted)}
+h2{font-size:16px;margin:22px 0 8px;color:var(--accent)}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{background:var(--accent);color:#fff;font-size:12px;font-weight:600;padding:8px 10px;text-align:center;white-space:nowrap}
+@media (prefers-color-scheme:dark){th{color:#0F151D}}
+td{padding:7px 10px;border-top:1px solid var(--line);text-align:center;white-space:nowrap}
+td.l,th.l{text-align:left}
+tr.ok td{background:var(--ok-bg);color:var(--ok)}tr.warn td{background:var(--warn-bg);color:var(--warn)}tr.bad td{background:var(--bad-bg);color:var(--bad)}
+td.b{font-weight:700}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.note{font-size:11px;color:var(--muted);margin:6px 2px 0}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.chart h3{font-size:13px;margin:0 0 6px}
+.leg{display:flex;gap:14px;font-size:11px;color:var(--muted);margin-bottom:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.chart svg{width:100%;height:auto;display:block}
+.chart svg text{fill:var(--muted);font-size:11px}
+.empty{padding:16px;color:var(--muted);text-align:center}
+#msg{padding:40px 16px;text-align:center;color:var(--muted)}
+</style></head>
+<body><div class="wrap">
+<h1>Tablero gerencial de supervisores</h1>
+<p class="sub" id="act">Cargando datos…</p>
+<div class="filters" id="fil" hidden>
+  <label>Mes<select id="fMes"></select></label>
+  <label>Desde<input type="date" id="fDesde"></label>
+  <label>Hasta<input type="date" id="fHasta"></label>
+  <label>Supervisor<select id="fSup"></select></label>
+  <button type="button" id="fLimpiar">Limpiar fechas</button>
+</div>
+<div id="app"><div id="msg">Cargando…</div></div>
+</div>
+<script>
+const CFG = /*CFG_START*/null/*CFG_END*/;
+const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pct = x => x == null || isNaN(x) ? '—' : Math.round(x * 100) + '%';
+const var1 = x => x == null || isNaN(x) ? '—' : (x > 0 ? '+' : '') + (x * 100).toFixed(1).replace('.', ',') + '%';
+const pesos = x => '$ ' + Math.round(x || 0).toLocaleString('es-AR');
+const n1 = x => x == null || isNaN(x) ? '—' : x.toFixed(1).replace('.', ',');
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const sum = (a, f) => a.reduce((x, y) => x + (Number(f(y)) || 0), 0);
+let D = null;
+const st = { mes: '', desde: '', hasta: '', sup: 'Todos' };
+try { Object.assign(st, JSON.parse(localStorage.getItem('supDash') || '{}')); } catch (e) {}
+const guardar = () => { try { localStorage.setItem('supDash', JSON.stringify(st)); } catch (e) {} };
+
+async function cargar() {
+  if (!CFG || !CFG.url) { $('msg').textContent = 'Link incompleto.'; return; }
+  try {
+    const r = await fetch(CFG.url + '?k=' + encodeURIComponent(CFG.k) + '&t=' + Date.now());
+    D = await r.json();
+    if (D.error) throw new Error(D.error);
+  } catch (e) { $('app').innerHTML = '<div id="msg">No se pudieron leer los datos del tablero. Probá de nuevo en un rato.</div>'; $('act').textContent = ''; return; }
+  armarFiltros(); render();
+}
+
+function armarFiltros() {
+  const hoy = new Date(), mHoy = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0');
+  const ms = new Set([mHoy]); [D.dias, D.ventas, D.vip].forEach(a => a.forEach(r => ms.add(r[0].slice(0, 7))));
+  const meses = [...ms].sort().reverse();
+  if (!st.mes || (st.mes !== 'Todos' && !ms.has(st.mes))) st.mes = mHoy;
+  $('fMes').innerHTML = '<option value="Todos">Todos</option>' + meses.map(m => '<option value="' + m + '">' + MESES[+m.slice(5) - 1] + ' ' + m.slice(0, 4) + '</option>').join('');
+  $('fMes').value = st.mes;
+  const sups = D.sups || [];
+  if (st.sup !== 'Todos' && sups.indexOf(st.sup) < 0) st.sup = 'Todos';
+  $('fSup').innerHTML = '<option>Todos</option>' + sups.map(s => '<option>' + esc(s) + '</option>').join('');
+  $('fSup').value = st.sup; $('fDesde').value = st.desde || ''; $('fHasta').value = st.hasta || '';
+  const on = () => { st.mes = $('fMes').value; st.sup = $('fSup').value; st.desde = $('fDesde').value; st.hasta = $('fHasta').value; guardar(); render(); };
+  ['fMes', 'fSup', 'fDesde', 'fHasta'].forEach(id => $(id).addEventListener('change', on));
+  $('fLimpiar').addEventListener('click', () => { $('fDesde').value = ''; $('fHasta').value = ''; on(); });
+  $('fil').hidden = false;
+  $('act').textContent = (D.act || '') + ' · se actualiza solo con los datos del tablero de Google';
+}
+
+function periodo() {
+  let ini = '2000-01-01', fin = '2100-12-31';
+  if (st.desde || st.hasta) { if (st.desde) ini = st.desde; if (st.hasta) fin = st.hasta; }
+  else if (st.mes && st.mes !== 'Todos') { ini = st.mes + '-01'; fin = st.mes + '-31'; }
+  return [ini, fin];
+}
+
+function calcular() {
+  const [ini, fin] = periodo(), en = f => f >= ini && f <= fin, sel = st.sup, U = D.umbral || 0.05, E = D.estratega || 0.6;
+  const dias = D.dias.filter(r => en(r[0])), ventas = D.ventas.filter(r => en(r[0])), vip = D.vip.filter(r => en(r[0]));
+  // promedio "solo" por vendedor en el período
+  const solo = {}; ventas.forEach(r => { if (r[3] === 'Solo') { const o = solo[r[1]] = solo[r[1]] || { m: [], c: [] }; o.m.push(+r[4] || 0); o.c.push(+r[5] || 0); } });
+  const bS = {}; Object.keys(solo).forEach(v => bS[v] = { m: avg(solo[v].m), c: avg(solo[v].c) });
+  const sups = (D.sups || []).filter(s => sel === 'Todos' || s === sel);
+  const rank = sups.map(s => {
+    const d = dias.filter(r => r[1] === s), plan = sum(d, r => r[2]), cum = sum(d, r => r[3]), rep = sum(d, r => r[4]), ruta = sum(d, r => r[5]), sinRep = sum(d, r => r[7]);
+    const ac = ventas.filter(r => r[3] === s && bS[r[1]]);
+    const iv = avg(ac.filter(r => bS[r[1]].m).map(r => r[4] / bS[r[1]].m - 1)), ic = avg(ac.filter(r => bS[r[1]].c).map(r => r[5] / bS[r[1]].c - 1));
+    const v = vip.filter(r => r[1] === s), vis = sum(v, r => r[2]), cie = sum(v, r => r[3]), mon = sum(v, r => r[4]), ef = vis ? Math.min(1, cie / vis) : null;
+    const pc = plan ? cum / plan : null;
+    let diag = 'Rendimiento normal';
+    if (!plan && !rep && !vis) diag = 'Sin datos en el período';
+    else if (sinRep > 0) diag = 'Falta reporte de cierre';
+    else if (ef != null && ef > E) diag = 'Estratega: Cierra cuentas grandes';
+    else if (iv != null && iv > U) diag = 'Impulsa cierres';
+    else if (ic != null && ic < -U && iv != null && iv <= U) diag = 'Retrasa ruta sin mejorar venta';
+    let sem = '';
+    if (diag.indexOf('Estratega') === 0) sem = 'ok';
+    else if ((pc != null && pc < 0.7) || (iv != null && iv < 0 && ic != null && ic < 0)) sem = 'bad';
+    else if (pc != null && pc > 0.9 && iv != null && iv > 0) sem = 'ok';
+    else if ((pc != null && pc >= 0.7 && pc <= 0.9) || (ic != null && ic < 0 && iv != null && iv >= 0)) sem = 'warn';
+    return { s, plan, cum, rep, pc, ruta, iv, ic, diag, sem, vis, cie, mon, ef };
+  }).sort((a, b) => (b.pc == null ? -1 : b.pc) - (a.pc == null ? -1 : a.pc));
+  // por vendedor
+  const vs = {}; ventas.forEach(r => { if (!r[2] || (sel !== 'Todos' && r[2] !== sel)) return; const o = vs[r[1]] = vs[r[1]] || { sm: [], am: [], sc: [], acl: [] }; if (r[3] === 'Solo') { o.sm.push(+r[4] || 0); o.sc.push(+r[5] || 0); } else { o.am.push(+r[4] || 0); o.acl.push(+r[5] || 0); } });
+  const vend = Object.keys(vs).sort().map(v => { const o = vs[v], sm = avg(o.sm), am = avg(o.am), sc = avg(o.sc), ac = avg(o.acl); return { v, sm, am, sc, ac, vm: sm && am != null ? am / sm - 1 : null, vc: sc && ac != null ? ac / sc - 1 : null }; });
+  const dS = dias.filter(r => sel === 'Todos' || r[1] === sel), vS = vip.filter(r => sel === 'Todos' || r[1] === sel);
+  const plan = sum(dS, r => r[2]), vis = sum(vS, r => r[2]);
+  const k = {
+    cum: plan ? sum(dS, r => r[3]) / plan : null, ruta: sum(dS, r => r[5]),
+    vm: avg(vend.filter(x => x.vm != null).map(x => x.vm)), vc: avg(vend.filter(x => x.vc != null).map(x => x.vc)),
+    ef: vis ? Math.min(1, sum(vS, r => r[3]) / vis) : null
+  };
+  return { rank, vend, k };
+}
+
+function barras(vend, a, b, fmt) {
+  const rows = vend.filter(x => x[a] != null || x[b] != null); if (!rows.length) return '<div class="empty">Sin ventas cargadas para el período</div>';
+  const max = Math.max(1, ...rows.map(x => Math.max(x[a] || 0, x[b] || 0))), W = 560, L = 150, bh = 9, gap = 10, H = rows.length * (bh * 2 + gap) + 8;
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">';
+  rows.forEach((x, i) => { const y = 4 + i * (bh * 2 + gap), w1 = (W - L - 70) * (x[a] || 0) / max, w2 = (W - L - 70) * (x[b] || 0) / max;
+    s += '<text x="' + (L - 6) + '" y="' + (y + bh + 3) + '" text-anchor="end">' + esc(x.v.length > 22 ? x.v.slice(0, 21) + '…' : x.v) + '</text>';
+    s += '<rect x="' + L + '" y="' + y + '" width="' + w1 + '" height="' + bh + '" rx="2" fill="var(--solo)"><title>Solo: ' + fmt(x[a]) + '</title></rect>';
+    s += '<rect x="' + L + '" y="' + (y + bh) + '" width="' + w2 + '" height="' + bh + '" rx="2" fill="var(--acomp)"><title>Acompañado: ' + fmt(x[b]) + '</title></rect>';
+    s += '<text x="' + (L + Math.max(w1, w2) + 4) + '" y="' + (y + bh + 3) + '">' + fmt(x[b] != null ? x[b] : x[a]) + '</text>'; });
+  return s + '</svg>';
+}
+
+function columnas(vend) {
+  const rows = vend.filter(x => x.sc != null || x.ac != null); if (!rows.length) return '<div class="empty">Sin ventas cargadas para el período</div>';
+  const max = Math.max(1, ...rows.map(x => Math.max(x.sc || 0, x.ac || 0))), cw = 34, W = Math.max(320, rows.length * (cw + 14) + 40), H = 220, base = 170;
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img"><line x1="30" x2="' + W + '" y1="' + base + '" y2="' + base + '" stroke="var(--line)"/>';
+  rows.forEach((x, i) => { const X = 36 + i * (cw + 14), h1 = 150 * (x.sc || 0) / max, h2 = 150 * (x.ac || 0) / max;
+    s += '<rect x="' + X + '" y="' + (base - h1) + '" width="' + cw / 2 + '" height="' + h1 + '" fill="var(--solo)"><title>' + esc(x.v) + ' solo: ' + n1(x.sc) + '</title></rect>';
+    s += '<rect x="' + (X + cw / 2) + '" y="' + (base - h2) + '" width="' + cw / 2 + '" height="' + h2 + '" fill="var(--acomp2)"><title>' + esc(x.v) + ' acompañado: ' + n1(x.ac) + '</title></rect>';
+    s += '<text transform="translate(' + (X + cw / 2) + ',' + (base + 10) + ') rotate(35)">' + esc(x.v.length > 14 ? x.v.slice(0, 13) + '…' : x.v) + '</text>'; });
+  return s + '</svg>';
+}
+
+function render() {
+  const { rank, vend, k } = calcular(), cls = x => x == null ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
+  let h = '<div class="kpis">' +
+    '<div class="kpi"><span class="t">Cumplimiento de agenda</span><span class="v">' + pct(k.cum) + '</span><span class="n">Tareas cumplidas / planificadas</span></div>' +
+    '<div class="kpi"><span class="t">Salidas a ruta con vendedores</span><span class="v">' + k.ruta + '</span><span class="n">Días acompañando a un vendedor</span></div>' +
+    '<div class="kpi"><span class="t">Variación de ventas acompañado</span><span class="v ' + cls(k.vm) + '">' + var1(k.vm) + '</span><span class="n">Venta diaria acompañado vs. solo</span></div>' +
+    '<div class="kpi"><span class="t">Variación de clientes visitados</span><span class="v ' + cls(k.vc) + '">' + var1(k.vc) + '</span><span class="n">Negativo = visita menos clientes acompañado</span></div>' +
+    '<div class="kpi"><span class="t">Efectividad en clientes VIP</span><span class="v">' + pct(k.ef) + '</span><span class="n">Visitas VIP con venta importante / visitas VIP</span></div></div>';
+  h += '<h2>1 · Ranking y semáforo de supervisores</h2><div class="tw"><table><thead><tr><th class="l">Supervisor</th><th>Tareas agendadas</th><th>Reportes cerrados</th><th>% Cumplimiento</th><th>Salidas a ruta</th><th>Impacto en ventas (%)</th><th class="l">Diagnóstico automático</th></tr></thead><tbody>' +
+    (rank.length ? rank.map(r => '<tr class="' + r.sem + '"><td class="l">' + esc(r.s) + '</td><td>' + r.plan + '</td><td>' + r.rep + '</td><td>' + pct(r.pc) + '</td><td>' + r.ruta + '</td><td>' + var1(r.iv) + '</td><td class="l b">' + esc(r.diag) + '</td></tr>').join('') : '<tr><td colspan="7" class="empty">Sin supervisores</td></tr>') +
+    '</tbody></table></div><p class="note">Verde: cumplimiento &gt; 90% y la venta sube cuando acompaña, o Estratega (efectividad VIP &gt; 60%) · Amarillo: cumplimiento 70-90%, o menos visitas compensadas con más venta · Rojo: cumplimiento &lt; 70%, o bajan visitas y venta cuando acompaña.</p>';
+  h += '<h2>2 · Efectividad estratégica en clientes VIP</h2><div class="tw"><table><thead><tr><th class="l">Supervisor</th><th>Visitas a Clientes VIP</th><th>Ventas Importantes Cerradas</th><th>Monto Total Cerrado en VIP</th><th>% Efectividad VIP</th></tr></thead><tbody>' +
+    rank.slice().sort((a, b) => (b.ef || 0) - (a.ef || 0)).map(r => '<tr' + (r.ef != null && r.ef > (D.estratega || 0.6) ? ' class="ok"' : '') + '><td class="l">' + esc(r.s) + '</td><td>' + r.vis + '</td><td>' + r.cie + '</td><td>' + pesos(r.mon) + '</td><td class="b">' + pct(r.ef) + '</td></tr>').join('') +
+    '</tbody></table></div><p class="note">Venta importante = el cliente VIP compró ese día ' + pesos(D.minVip) + ' o más (cruzado con el Excel de ventas).</p>';
+  h += '<h2>3 · Vendedor solo vs. acompañado</h2><div class="tw"><table><thead><tr><th class="l">Vendedor</th><th>Venta prom. diaria solo</th><th>Venta prom. diaria acompañado</th><th>Clientes prom. solo</th><th>Clientes prom. acompañado</th><th>Variación venta</th><th>Variación clientes</th></tr></thead><tbody>' +
+    (vend.length ? vend.map(x => '<tr><td class="l">' + esc(x.v) + '</td><td>' + (x.sm == null ? '—' : pesos(x.sm)) + '</td><td>' + (x.am == null ? '—' : pesos(x.am)) + '</td><td>' + n1(x.sc) + '</td><td>' + n1(x.ac) + '</td><td class="' + cls(x.vm) + '">' + var1(x.vm) + '</td><td class="' + cls(x.vc) + '">' + var1(x.vc) + '</td></tr>').join('') : '<tr><td colspan="7" class="empty">Sin ventas cargadas para el período</td></tr>') +
+    '</tbody></table></div>';
+  h += '<div class="charts"><div class="chart"><h3>Venta promedio diaria: solo vs. acompañado</h3><div class="leg"><span><i style="background:var(--solo)"></i>Solo</span><span><i style="background:var(--acomp)"></i>Acompañado</span></div>' + barras(vend, 'sm', 'am', x => x == null ? '—' : '$' + Math.round(x / 1000).toLocaleString('es-AR') + 'k') + '</div>' +
+    '<div class="chart"><h3>Clientes visitados promedio: solo vs. acompañado</h3><div class="leg"><span><i style="background:var(--solo)"></i>Solo</span><span><i style="background:var(--acomp2)"></i>Acompañado</span></div>' + columnas(vend) + '</div></div>';
+  $('app').innerHTML = h;
+}
+cargar();
+</script></body></html>
