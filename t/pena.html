@@ -1395,6 +1395,31 @@ function viewCierres(){
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-cim]'); if (b) { st.ciM = b.dataset.cim; try { saveUI(); } catch (x) {} render(); } });
 
+/* ===== Combos P&G por cliente (pedido 2/12): CFG.pgc (proc/pgcombos/pg_combos.py). Combos vendidos por cliente contra el tope por PDV de su canal. ===== */
+function pgcView(){
+  const P = CFG.pgc; if (!P || !P.v || !P.combos) return '';
+  const CN = { as: 'Autoservicio', al: 'Almacén', ki: 'Kiosco' }, K = P.combos, fD = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+  const tc = s => String(s || '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+  const all = Object.keys(P.v).sort((a, b) => a - b), sel = SOLO ? String(SOLO) : (st.pcV && P.v[st.pcV] ? String(st.pcV) : 'todos');
+  const cods = SOLO ? all.filter(c => c === String(SOLO)) : sel === 'todos' ? all : [sel];
+  const tope = (k, ch) => ((K.find(x => x.k === k) || {}).can || {})[ch] ? K.find(x => x.k === k).can[ch].tope : null;
+  const cel = (n, t) => !n ? '<span class="muted">—</span>' : `<span class="cell ${t && n > t ? 'bad' : t && n === t ? 'good' : 'na'}" title="${t ? 'tope ' + t : 'sin combo para este canal'}">${n}${t ? ' / ' + t : ''}</span>`;
+  let h = `<div class="section"><div class="panel-h"><h3>Combos P&amp;G por cliente</h3><span class="muted" style="font-size:13px">venta cargada hasta el ${P.maxF ? fD(P.maxF) : '—'}</span></div>`;
+  h += `<p class="note" style="margin:0 0 8px">Combos que Gescom reconoció (descuento del combo aplicado al cargar el pedido), contados en toda la vigencia (el tope no se reinicia por mes), contra el <b>tope por cliente</b> de su canal. <b>Lo que pase el tope, P&amp;G no lo reconoce.</b> Verde = llegó al tope · rojo = se pasó.</p>`;
+  h += `<div class="tw" style="margin-bottom:12px"><table><thead><tr><th class="l sticky1">Combo</th><th class="l">Vigencia</th><th class="l">Autoservicios</th><th class="l">Almacenes</th><th class="l">Kioscos</th></tr></thead><tbody>${K.map(c => `<tr><td class="l sticky1 name">${esc(c.n)}${c.pc ? ' · ' + c.pc + '%' : ''}</td><td class="l">${fD(c.desde)} al ${fD(c.hasta)}</td>${['as', 'al', 'ki'].map(ch => `<td class="l">${c.can[ch] ? esc(c.can[ch].d) + ' · <b>tope ' + c.can[ch].tope + '</b>' : '<span class="muted">no aplica</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  if (!SOLO) {
+    h += `<div class="filters" style="margin-bottom:10px"><label for="pcV">Vendedor <select id="pcV"><option value="todos">Todos</option>${all.map(c => { const v = (CFG.vend || []).find(x => String(x.cod) === c); return `<option value="${c}" ${sel === c ? 'selected' : ''}>${c}${v ? ' · ' + esc(tc(v.nom)) : ''}</option>`; }).join('')}</select></label></div>`;
+    if (sel === 'todos') h += `<div class="tw" style="margin-bottom:12px"><table><thead><tr><th class="l sticky1">Vendedor</th><th>Clientes con combo</th>${K.map(c => `<th>${esc(c.n)}</th>`).join('')}<th>Clientes pasados de tope</th></tr></thead><tbody>${all.map(c => { const cs = Object.values(P.v[c] || {}), v = (CFG.vend || []).find(x => String(x.cod) === c); let ex = 0; cs.forEach(e => { if (Object.entries(e.k).some(([k, n]) => { const t = tope(k, e.c); return t && n > t; })) ex++; }); return `<tr><td class="l sticky1 name">${c}${v ? ' · ' + esc(tc(v.nom)) : ''}</td><td>${cs.length}</td>${K.map(k => `<td>${cs.reduce((a, e) => a + (e.k[k.k] || 0), 0) || '<span class="muted">—</span>'}</td>`).join('')}<td>${ex ? `<span class="cell bad">${ex}</span>` : '0'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  }
+  const rows = []; for (const c of cods) for (const [cl, e] of Object.entries(P.v[c] || {})) rows.push({ v: c, cl, ...e, t: Object.values(e.k).reduce((a, b) => a + b, 0), ex: Object.entries(e.k).some(([k, n]) => { const t = tope(k, e.c); return t && n > t; }) });
+  rows.sort((a, b) => (b.ex - a.ex) || (b.t - a.t));
+  if (!rows.length) return h + '<p class="note">Todavía no hay combos vendidos.</p></div>';
+  h += `<div class="panel-h"><span class="muted">${rows.length} clientes con combo${rows.some(r => r.ex) ? ' · ' + rows.filter(r => r.ex).length + ' pasados de tope' : ''}</span><span style="flex:1"></span>${exportBtn('tPgc', 'combos_pg_' + sel)}</div><div class="tw"><table id="tPgc"><thead><tr><th class="l sticky1">Cliente</th>${SOLO || cods.length === 1 ? '' : '<th>Vend.</th>'}<th class="l">Canal</th>${K.map(c => `<th>${esc(c.n)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><td class="l sticky1 name">${esc(r.cl)} · ${esc(tc(r.n))}</td>${SOLO || cods.length === 1 ? '' : `<td>${r.v}</td>`}<td class="l">${CN[r.c] || r.c}</td>${K.map(k => `<td>${cel(r.k[k.k] || 0, tope(k.k, r.c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  return h;
+}
+if (typeof viewPGQ === 'function') { const __vpq = viewPGQ; viewPGQ = function(){ const h = __vpq(); return (h || '') + pgcView(); }; }
+document.addEventListener('change', e => { if (e.target.id === 'pcV') { st.pcV = e.target.value; try { saveUI(); } catch (x) {} render(); } });
+
 function render(){
   R = computeP(CFG, SNAP);
   RPV = SNAP && SNAP.pv ? computeP(CFG, { ...SNAP, v: SNAP.pv.v || {}, pg: SNAP.pv.pg || SNAP.pg }) : null;
