@@ -34,6 +34,9 @@ tr.det td{background:var(--soft);white-space:normal;text-align:left;padding:10px
 .emp{margin:4px 0 12px}.emp h4{margin:0 0 4px;font-size:13px}
 .emp table td,.emp table th{font-size:12px;padding:5px 8px}
 .emp table th{background:var(--line);color:var(--ink)}
+.plan td:first-child,.plan th:first-child{position:sticky;left:0;z-index:1}.plan td:first-child{background:var(--card)}.plan tfoot td:first-child{background:var(--card)}
+body.ancho .wrap{max-width:none}
+.plan th.e{font-size:13px;border-left:2px solid #fff}.plan td.e0{border-left:2px solid var(--line)}.plan td{font-size:12.5px}.plan th.k{font-size:11px;white-space:normal;min-width:84px;vertical-align:bottom}.plan tfoot td{font-weight:700;border-top:2px solid var(--accent)}
 .note{font-size:11px;color:var(--muted);margin:6px 2px 0}
 .arrow{color:var(--muted);font-size:11px}
 .empty{padding:16px;color:var(--muted);text-align:center}
@@ -44,6 +47,7 @@ tr.det td{background:var(--soft);white-space:normal;text-align:left;padding:10px
 <div class="filters">
   <label>Mes<select id="fMes"></select></label>
   <label>Supervisor<select id="fSup"></select></label>
+  <label>Ver<select id="fVer"><option value="plan">Planilla por KPI</option><option value="vend">Por vendedor</option><option value="Pepsico">Empresa: Pepsico</option><option value="Peñaflor">Empresa: Peñaflor</option><option value="Gaona">Empresa: Gaona</option><option value="Objetivo de ventas">Objetivo de ventas</option></select></label>
 </div>
 <div id="app"></div>
 </div>
@@ -56,9 +60,9 @@ const mill = x => '$ ' + ((x || 0) / 1e6).toLocaleString('es-AR', { minimumFract
 const pct = (r, o) => o > 0 ? Math.round(r / o * 100) + '%' : '—';
 const cls = (r, o) => !(o > 0) ? '' : r >= o ? 'ok' : r / o >= 0.8 ? 'warn' : 'bad';
 const num = x => typeof x === 'number' ? Math.round(x).toLocaleString('es-AR') : esc(x);
-const st = { mes: '', sup: 'Todos', open: {} };
+const st = { mes: '', sup: 'Todos', ver: 'plan', open: {} };
 try { Object.assign(st, JSON.parse(localStorage.getItem('premiosUI') || '{}'), { open: {} }); } catch (e) {}
-const guardar = () => { try { localStorage.setItem('premiosUI', JSON.stringify({ mes: st.mes, sup: st.sup })); } catch (e) {} };
+const guardar = () => { try { localStorage.setItem('premiosUI', JSON.stringify({ mes: st.mes, sup: st.sup, ver: st.ver })); } catch (e) {} };
 const EMPS = ['Pepsico', 'Peñaflor', 'Gaona', 'Objetivo de ventas'];
 
 function init() {
@@ -70,6 +74,8 @@ function init() {
   $('fSup').value = st.sup;
   $('fMes').onchange = () => { st.mes = $('fMes').value; guardar(); render(); };
   $('fSup').onchange = () => { st.sup = $('fSup').value; guardar(); render(); };
+  if (![...$('fVer').options].some(o => o.value === st.ver)) st.ver = 'plan';
+  $('fVer').value = st.ver; $('fVer').onchange = () => { st.ver = $('fVer').value; guardar(); render(); };
   $('act').textContent = 'Cierre definitivo · actualizado al ' + CFG.act.split('-').reverse().join('/');
   render();
 }
@@ -85,12 +91,15 @@ function detalle(v) {
   if (!v.emp.length) return h + '<p class="note">Sin premios de empresas en este mes.</p>';
   for (const e of v.emp) {
     h += '<div class="emp"><h4>' + esc(e.e) + (e.g ? ' · ' + esc(e.g) : '') + ' — <span class="money">' + pesos(e.t) + '</span> <span class="arrow">de ' + pesos(e.mx) + ' posibles</span></h4><div class="tw"><table><thead><tr><th class="l">Premio</th><th class="l">Qué se mide</th><th>Logrado</th><th>Objetivo</th><th>Alcance</th><th>Premio</th></tr></thead><tbody>' +
-      e.it.map(i => '<tr><td class="l b">' + esc(i[0]) + '</td><td class="l">' + esc(i[1]) + '</td><td>' + num(i[2]) + '</td><td>' + num(i[3]) + '</td><td><span class="chip ' + cls(i[2], i[3]) + '">' + pct(i[2], i[3]) + '</span></td><td class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : '—') + '</td></tr>').join('') + '</tbody></table></div></div>';
+      e.it.map(i => '<tr><td class="l b">' + esc(i[0]) + '</td><td class="l">' + esc(i[1]) + '</td><td>' + num(i[2]) + '</td><td>' + num(i[3]) + '</td><td><span class="chip ' + cls(i[2], i[3]) + '">' + pct(i[2], i[3]) + '</span></td><td class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : (i[5] ? '$ 0' : '—')) + '</td></tr>').join('') + '</tbody></table></div></div>';
   }
   return h;
 }
 
 function render() {
+  document.body.classList.toggle('ancho', st.ver === 'plan');
+  if (st.ver === 'plan') return renderPlanilla();
+  if (st.ver !== 'vend') return renderEmpresa(st.ver);
   const M = CFG.meses.find(m => m.k === st.mes), sel = st.sup;
   const vs = M.vend.filter(v => sel === 'Todos' || v.sup === sel), ss = M.sups.filter(s => sel === 'Todos' || s.n === sel);
   const tot = vs.reduce((a, v) => a + v.t, 0) + ss.reduce((a, s) => a + s.t, 0), conP = vs.filter(v => v.t > 0).length;
@@ -110,7 +119,7 @@ function render() {
     h += '<h2>Supervisores</h2><div class="tw"><table><thead><tr><th class="l">Supervisor</th><th class="l">Premio</th><th>Logrado</th><th>Objetivo</th><th>Alcance</th><th>Premio</th></tr></thead><tbody>';
     for (const s of ss) {
       if (!s.emp.length) { h += '<tr><td class="l b">' + esc(s.n) + '</td><td class="l zero" colspan="5">Sin premios de empresas este mes</td></tr>'; continue; }
-      for (const e of s.emp) e.it.forEach((i, k) => { h += '<tr><td class="l b">' + (k ? '' : esc(s.n) + '<br><span class="arrow">' + esc(e.e) + ' · total ' + pesos(e.t) + '</span>') + '</td><td class="l">' + esc(i[0]) + '</td><td>' + num(i[2]) + '</td><td>' + num(i[3]) + '</td><td><span class="chip ' + cls(i[2], i[3]) + '">' + pct(i[2], i[3]) + '</span></td><td class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : '—') + '</td></tr>'; });
+      for (const e of s.emp) e.it.forEach((i, k) => { h += '<tr><td class="l b">' + (k ? '' : esc(s.n) + '<br><span class="arrow">' + esc(e.e) + ' · total ' + pesos(e.t) + '</span>') + '</td><td class="l">' + esc(i[0]) + '</td><td>' + num(i[2]) + '</td><td>' + num(i[3]) + '</td><td><span class="chip ' + cls(i[2], i[3]) + '">' + pct(i[2], i[3]) + '</span></td><td class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : (i[5] ? '$ 0' : '—')) + '</td></tr>'; });
     }
     h += '</tbody></table></div><p class="note">Supervisora Peñaflor: litros de todo el equipo contra el objetivo del equipo, por categoría.</p>';
   }
@@ -123,6 +132,59 @@ function render() {
   }
   $('app').innerHTML = h;
   document.querySelectorAll('tr.vrow').forEach(tr => tr.onclick = () => { const c = tr.dataset.c; st.open[c] = !st.open[c]; render(); });
+}
+/* Planilla: una fila por vendedor, columnas por empresa abiertas por KPI (como la planilla de premios) */
+function renderPlanilla() {
+  const M = CFG.meses.find(m => m.k === st.mes), sel = st.sup;
+  const vs = M.vend.filter(v => sel === 'Todos' || v.sup === sel).slice().sort((a, b) => (+a.c >= 24 && +a.c <= 28) - (+b.c >= 24 && +b.c <= 28) || +a.c - +b.c);
+  const ss = M.sups.filter(s => sel === 'Todos' || s.n === sel);
+  const cols = []; /* [empresa, kpi] en orden de aparición */
+  for (const E of EMPS) for (const v of M.vend) for (const e of v.emp) if (e.e === E) for (const i of e.it) if (i[5] > 0 && !cols.some(c => c[0] === E && c[1] === i[0])) cols.push([E, i[0]]);
+  const corto = k => k.replace(/^Volumen /, 'Vol. ').replace(/^Objetivo de ventas c\/IVA$/, 'Objetivo c/IVA').replace(/^Tienda perfecta plus A y B$/, 'TP plus A y B').replace(/^Tienda perfecta$/, 'Tienda perfecta').replace(/^MN\+ plus Fully Digital D$/, 'MN+ plus FD D');
+  const celda = (emp, E, k) => { const e = emp.find(x => x.e === E); if (!e) return ['', null]; const i = e.it.find(x => x[0] === k); if (!i) return ['', null]; return [i, i[4]]; };
+  const fmtC = v => v == null ? '' : v ? pesos(v).replace('$ ', '$') : '0';
+  let h = '<div class="kpis"><div class="kpi"><span class="t">Total abonado</span><span class="v">' + pesos(vs.reduce((a, v) => a + v.t, 0) + ss.reduce((a, s) => a + s.t, 0)) + '</span><span class="n">' + esc(M.label) + (sel === 'Todos' ? '' : ' · ' + esc(sel)) + '</span></div></div>';
+  h += '<div class="tw"><table class="plan"><thead><tr><th class="l" rowspan="2">Vendedor</th><th rowspan="2">N°</th>' + EMPS.map(E => { const n = cols.filter(c => c[0] === E).length; return n ? '<th class="e" colspan="' + n + '">' + esc(E) + '</th>' : ''; }).join('') + '<th rowspan="2">Total abonado</th></tr><tr>' + cols.map((c, k) => '<th class="k' + (k && cols[k - 1][0] !== c[0] ? ' e' : k === 0 ? '' : '') + '">' + esc(corto(c[1])) + '</th>').join('') + '</tr></thead><tbody>';
+  for (const v of vs) {
+    h += '<tr><td class="l b">' + esc(v.n) + '</td><td>' + esc(v.c) + '</td>' + cols.map((c, k) => { const [i, p] = celda(v.emp, c[0], c[1]); const brd = k && cols[k - 1][0] !== c[0] ? ' e0' : ''; return '<td class="' + (p ? 'money' : 'zero') + brd + '"' + (i ? ' title="' + esc(c[1] + ': ' + (typeof i[2] === 'number' ? Math.round(i[2]).toLocaleString('es-AR') : i[2]) + ' de ' + (typeof i[3] === 'number' ? Math.round(i[3]).toLocaleString('es-AR') : i[3])) + '"' : '') + '>' + fmtC(p) + '</td>'; }).join('') + '<td class="money">' + pesos(v.t) + '</td></tr>';
+  }
+  const tc = cols.map(c => vs.reduce((a, v) => a + (celda(v.emp, c[0], c[1])[1] || 0), 0));
+  h += '</tbody><tfoot><tr><td class="l">Total vendedores</td><td></td>' + tc.map((t, k) => '<td class="money' + (k && cols[k - 1][0] !== cols[k][0] ? ' e0' : '') + '">' + pesos(t).replace('$ ', '$') + '</td>').join('') + '<td class="money">' + pesos(vs.reduce((a, v) => a + v.t, 0)) + '</td></tr></tfoot></table></div>';
+  /* supervisores */
+  const sc = []; for (const s of ss) for (const e of s.emp) for (const i of e.it) if (!sc.some(c => c[0] === e.e && c[1] === i[0])) sc.push([e.e, i[0], e.g]);
+  if (ss.length) {
+    h += '<h2>Supervisores</h2><div class="tw"><table class="plan"><thead><tr><th class="l" rowspan="2">Supervisor</th>' + [...new Set(sc.map(c => c[0]))].map(E => '<th class="e" colspan="' + sc.filter(c => c[0] === E).length + '">' + esc(E) + ' · supervisora</th>').join('') + '<th rowspan="2">Total abonado</th></tr><tr>' + sc.map(c => '<th class="k">' + esc(corto(c[1])) + '</th>').join('') + '</tr></thead><tbody>' +
+      ss.map(s => '<tr><td class="l b">' + esc(s.n) + '</td>' + sc.map(c => { const [i, p] = celda(s.emp, c[0], c[1]); return '<td class="' + (p ? 'money' : 'zero') + '"' + (i ? ' title="' + esc(Math.round(i[2]).toLocaleString('es-AR') + ' de ' + Math.round(i[3]).toLocaleString('es-AR')) + '"' : '') + '>' + fmtC(p) + '</td>'; }).join('') + '<td class="money">' + pesos(s.t) + '</td></tr>').join('') + '</tbody></table></div>';
+  }
+  /* subtotales por empresa */
+  const sub = EMPS.map(E => [E, vs.reduce((a, v) => a + v.emp.filter(e => e.e === E).reduce((b, e) => b + e.t, 0), 0), ss.reduce((a, s) => a + s.emp.filter(e => e.e === E).reduce((b, e) => b + e.t, 0), 0)]);
+  h += '<h2>Subtotales</h2><div class="tw"><table><thead><tr><th class="l">Empresa</th><th>Vendedores</th><th>Supervisores</th><th>Subtotal</th></tr></thead><tbody>' + sub.map(([E, a, b]) => '<tr><td class="l b">' + esc(E) + '</td><td>' + pesos(a) + '</td><td>' + pesos(b) + '</td><td class="money">' + pesos(a + b) + '</td></tr>').join('') +
+    '</tbody><tfoot><tr><td class="l b">Total</td><td>' + pesos(sub.reduce((x, r) => x + r[1], 0)) + '</td><td>' + pesos(sub.reduce((x, r) => x + r[2], 0)) + '</td><td class="money">' + pesos(sub.reduce((x, r) => x + r[1] + r[2], 0)) + '</td></tr></tfoot></table></div>';
+  h += '<p class="note">0 = participa y no llegó · vacío = no participa de ese premio. Pasá el mouse (o tocá) una celda para ver logrado de objetivo. El detalle de cada KPI está en "Ver: Por vendedor" o por empresa.</p>';
+  $('app').innerHTML = h;
+}
+/* Vista por empresa: cada premio en columna, quién lo cobró y cuánto */
+function renderEmpresa(E) {
+  const M = CFG.meses.find(m => m.k === st.mes), sel = st.sup;
+  const filas = [];
+  for (const v of M.vend) { if (sel !== 'Todos' && v.sup !== sel) continue; for (const e of v.emp) if (e.e === E) filas.push({ n: v.c + ' · ' + v.n, sup: v.sup, g: e.g, e }); }
+  for (const s of M.sups) { if (sel !== 'Todos' && s.n !== sel) continue; for (const e of s.emp) if (e.e === E) filas.push({ n: s.n, sup: s.n, g: e.g, e, esSup: true }); }
+  const grupos = [...new Set(filas.map(f => f.g || ''))];
+  const total = filas.reduce((a, f) => a + f.e.t, 0), con = filas.filter(f => f.e.t > 0).length;
+  let h = '<div class="kpis"><div class="kpi"><span class="t">' + esc(E) + ' · total</span><span class="v">' + pesos(total) + '</span><span class="n">' + esc(M.label) + (sel === 'Todos' ? '' : ' · ' + esc(sel)) + '</span></div><div class="kpi"><span class="t">Cobran</span><span class="v">' + con + ' de ' + filas.length + '</span></div></div>';
+  if (!filas.length) { $('app').innerHTML = h + '<div class="empty">Sin premios de ' + esc(E) + ' para este filtro.</div>'; return; }
+  for (const g of grupos) {
+    const fs = filas.filter(f => (f.g || '') === g), its = [];
+    fs.forEach(f => f.e.it.forEach(i => { if (!its.includes(i[0]) && !(i[5] === 0 && i[4] === 0 && /^Margen/.test(i[0]))) its.push(i[0]); }));
+    h += '<h2>' + esc(E) + (g ? ' · ' + esc(g) : '') + '</h2><div class="tw"><table><thead><tr><th class="l">' + (fs.some(f => f.esSup) ? 'Supervisor' : 'Vendedor') + '</th>' + its.map(n => '<th>' + esc(n.replace(/^Volumen /, 'Vol. ')) + '</th>').join('') + '<th>Total</th></tr></thead><tbody>';
+    for (const f of fs.slice().sort((a, b) => b.e.t - a.e.t)) {
+      h += '<tr><td class="l b">' + esc(f.n) + (f.esSup ? '' : '<br><span class="arrow">' + esc(f.sup) + '</span>') + '</td>' + its.map(n => { const i = f.e.it.find(x => x[0] === n); if (!i) return '<td class="zero">—</td>'; return '<td title="' + esc(i[1]) + '"><span class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : '$ 0') + '</span><br><span class="chip ' + cls(i[2], i[3]) + '">' + num(i[2]) + ' / ' + num(i[3]) + '</span></td>'; }).join('') + '<td class="money">' + pesos(f.e.t) + '</td></tr>';
+    }
+    const tot = its.map(n => fs.reduce((a, f) => a + ((f.e.it.find(x => x[0] === n) || [])[4] || 0), 0)), cnt = its.map(n => fs.filter(f => ((f.e.it.find(x => x[0] === n) || [])[4] || 0) > 0).length);
+    h += '</tbody><tfoot><tr><td class="l b">Total</td>' + tot.map((t, k) => '<td class="money">' + pesos(t) + '<br><span class="arrow">' + cnt[k] + ' cobran</span></td>').join('') + '<td class="money">' + pesos(fs.reduce((a, f) => a + f.e.t, 0)) + '</td></tr></tfoot></table></div>';
+  }
+  h += '<p class="note">Cada celda: premio cobrado y, abajo, logrado / objetivo. Pasá el dedo o el mouse por la celda para ver qué se mide.</p>';
+  $('app').innerHTML = h;
 }
 init();
 </script></body></html>
