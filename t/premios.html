@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<title>Cierres y premios</title>
+<style>
+:root{--bg:#F3F5F8;--card:#FFFFFF;--ink:#15202C;--muted:#5F6B7A;--line:#D9E0EA;--accent:#1F3A5F;--soft:#EEF3F9;
+--ok-bg:#D1E7DD;--ok:#0F5132;--warn-bg:#FFF3CD;--warn:#664D03;--bad-bg:#F8D7DA;--bad:#842029;--gold:#9A6B00}
+@media (prefers-color-scheme:dark){:root{--bg:#0F151D;--card:#17202B;--ink:#E7ECF3;--muted:#8F9BAD;--line:#2A3646;--accent:#8FB3E8;--soft:#1C2734;
+--ok-bg:#163A2A;--ok:#8FD9B0;--warn-bg:#3D3313;--warn:#F2D27A;--bad-bg:#43191E;--bad:#F2A3AB;--gold:#F2C14E;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:22px;margin:4px 0 2px;color:var(--accent);text-wrap:balance}
+.sub{color:var(--muted);font-size:12px;margin:0 0 14px}
+.filters{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:10px 0 12px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.filters label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.filters select{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:150px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:20px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.kpi .t{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kpi .v{font-size:clamp(18px,2.2vw,24px);white-space:nowrap;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+.kpi .n{font-size:11px;color:var(--muted)}
+h2{font-size:16px;margin:22px 0 8px;color:var(--accent)}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{background:var(--accent);color:#fff;font-size:12px;font-weight:600;padding:8px 10px;text-align:center;white-space:nowrap}
+@media (prefers-color-scheme:dark){th{color:#0F151D}}
+td{padding:7px 10px;border-top:1px solid var(--line);text-align:center;white-space:nowrap}
+td.l,th.l{text-align:left}
+tr.vrow{cursor:pointer}tr.vrow:hover td{background:var(--soft)}
+tr.det td{background:var(--soft);white-space:normal;text-align:left;padding:10px 12px}
+.b{font-weight:700}.money{font-weight:700;color:var(--gold)}.zero{color:var(--muted)}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.bad{background:var(--bad-bg);color:var(--bad)}
+.emp{margin:4px 0 12px}.emp h4{margin:0 0 4px;font-size:13px}
+.emp table td,.emp table th{font-size:12px;padding:5px 8px}
+.emp table th{background:var(--line);color:var(--ink)}
+.note{font-size:11px;color:var(--muted);margin:6px 2px 0}
+.arrow{color:var(--muted);font-size:11px}
+.empty{padding:16px;color:var(--muted);text-align:center}
+</style></head>
+<body><div class="wrap">
+<h1>Cierres y premios</h1>
+<p class="sub" id="act"></p>
+<div class="filters">
+  <label>Mes<select id="fMes"></select></label>
+  <label>Supervisor<select id="fSup"></select></label>
+</div>
+<div id="app"></div>
+</div>
+<script>
+const CFG = /*CFG_START*/null/*CFG_END*/;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pesos = x => '$ ' + Math.round(x || 0).toLocaleString('es-AR');
+const mill = x => '$ ' + ((x || 0) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' M';
+const pct = (r, o) => o > 0 ? Math.round(r / o * 100) + '%' : '—';
+const cls = (r, o) => !(o > 0) ? '' : r >= o ? 'ok' : r / o >= 0.8 ? 'warn' : 'bad';
+const num = x => typeof x === 'number' ? Math.round(x).toLocaleString('es-AR') : esc(x);
+const st = { mes: '', sup: 'Todos', open: {} };
+try { Object.assign(st, JSON.parse(localStorage.getItem('premiosUI') || '{}'), { open: {} }); } catch (e) {}
+const guardar = () => { try { localStorage.setItem('premiosUI', JSON.stringify({ mes: st.mes, sup: st.sup })); } catch (e) {} };
+const EMPS = ['Pepsico', 'Peñaflor', 'Gaona', 'Objetivo de ventas'];
+
+function init() {
+  if (!CFG || !CFG.meses) { $('app').innerHTML = '<div class="empty">Sin datos.</div>'; return; }
+  if (!CFG.meses.some(m => m.k === st.mes)) st.mes = CFG.meses[0].k;
+  $('fMes').innerHTML = CFG.meses.map(m => '<option value="' + m.k + '">' + esc(m.label) + '</option>').join('');
+  $('fMes').value = st.mes;
+  $('fSup').innerHTML = ['Todos', 'Juan Armandola', 'Florencia Libera', 'Lucia Cejas'].map(s => '<option>' + s + '</option>').join('');
+  $('fSup').value = st.sup;
+  $('fMes').onchange = () => { st.mes = $('fMes').value; guardar(); render(); };
+  $('fSup').onchange = () => { st.sup = $('fSup').value; guardar(); render(); };
+  $('act').textContent = 'Cierre definitivo · actualizado al ' + CFG.act.split('-').reverse().join('/');
+  render();
+}
+
+function detalle(v) {
+  let h = '';
+  const a = v.alc || {};
+  const al = [];
+  if (a.fac) al.push('Facturación ' + mill(a.fac[0]) + ' de ' + mill(a.fac[1]) + ' <span class="chip ' + cls(a.fac[0], a.fac[1]) + '">' + pct(a.fac[0], a.fac[1]) + '</span>');
+  if (a.marcas) al.push('Marcas al 100%: ' + a.marcas[0] + ' de ' + a.marcas[1]);
+  if (a.om) al.push('Objetivo de ventas c/IVA: ' + mill(a.om[0]) + ' de ' + mill(a.om[1]) + ' <span class="chip ' + cls(a.om[0], a.om[1]) + '">' + pct(a.om[0], a.om[1]) + '</span>');
+  if (al.length) h += '<p style="margin:0 0 10px">' + al.join(' · ') + '</p>';
+  if (!v.emp.length) return h + '<p class="note">Sin premios de empresas en este mes.</p>';
+  for (const e of v.emp) {
+    h += '<div class="emp"><h4>' + esc(e.e) + (e.g ? ' · ' + esc(e.g) : '') + ' — <span class="money">' + pesos(e.t) + '</span> <span class="arrow">de ' + pesos(e.mx) + ' posibles</span></h4><div class="tw"><table><thead><tr><th class="l">Premio</th><th class="l">Qué se mide</th><th>Logrado</th><th>Objetivo</th><th>Alcance</th><th>Premio</th></tr></thead><tbody>' +
+      e.it.map(i => '<tr><td class="l b">' + esc(i[0]) + '</td><td class="l">' + esc(i[1]) + '</td><td>' + num(i[2]) + '</td><td>' + num(i[3]) + '</td><td><span class="chip ' + cls(i[2], i[3]) + '">' + pct(i[2], i[3]) + '</span></td><td class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : '—') + '</td></tr>').join('') + '</tbody></table></div></div>';
+  }
+  return h;
+}
+
+function render() {
+  const M = CFG.meses.find(m => m.k === st.mes), sel = st.sup;
+  const vs = M.vend.filter(v => sel === 'Todos' || v.sup === sel), ss = M.sups.filter(s => sel === 'Todos' || s.n === sel);
+  const tot = vs.reduce((a, v) => a + v.t, 0) + ss.reduce((a, s) => a + s.t, 0), conP = vs.filter(v => v.t > 0).length;
+  const porE = EMPS.map(e => [e, vs.reduce((a, v) => a + v.emp.filter(x => x.e === e).reduce((b, x) => b + x.t, 0), 0) + ss.reduce((a, s) => a + s.emp.filter(x => x.e === e).reduce((b, x) => b + x.t, 0), 0)]);
+  let h = '<div class="kpis"><div class="kpi"><span class="t">Total premios</span><span class="v">' + pesos(tot) + '</span><span class="n">' + esc(M.label) + (sel === 'Todos' ? '' : ' · ' + esc(sel)) + '</span></div>' +
+    '<div class="kpi"><span class="t">Vendedores con premio</span><span class="v">' + conP + ' de ' + vs.length + '</span></div>' +
+    porE.map(([e, t]) => '<div class="kpi"><span class="t">' + esc(e) + '</span><span class="v">' + pesos(t) + '</span></div>').join('') + '</div>';
+  h += '<h2>Vendedores</h2><div class="tw"><table><thead><tr><th class="l">Vendedor</th><th class="l">Supervisor</th><th>Facturación</th><th>Marcas al 100%</th>' + EMPS.map(e => '<th>' + e + '</th>').join('') + '<th>Total</th><th></th></tr></thead><tbody>';
+  for (const v of vs.slice().sort((a, b) => b.t - a.t)) {
+    const a = v.alc || {}, op = !!st.open[v.c];
+    h += '<tr class="vrow" data-c="' + v.c + '"><td class="l b">' + esc(v.c) + ' · ' + esc(v.n) + '</td><td class="l">' + esc(v.sup) + '</td><td>' + (a.fac ? '<span class="chip ' + cls(a.fac[0], a.fac[1]) + '">' + pct(a.fac[0], a.fac[1]) + '</span>' : '—') + '</td><td>' + (a.marcas ? a.marcas[0] + ' de ' + a.marcas[1] : '—') + '</td>' +
+      EMPS.map(e => { const x = v.emp.find(z => z.e === e); return '<td class="' + (x && x.t ? 'money' : 'zero') + '">' + (x ? (x.t ? pesos(x.t) : '$ 0') : '—') + '</td>'; }).join('') + '<td class="money">' + pesos(v.t) + '</td><td class="arrow">' + (op ? '▲' : '▼ detalle') + '</td></tr>';
+    if (op) h += '<tr class="det"><td colspan="' + (EMPS.length + 6) + '">' + detalle(v) + '</td></tr>';
+  }
+  h += '</tbody></table></div><p class="note">Tocá un vendedor para ver cada premio: qué se mide, logrado, objetivo y cuánto cobra. En Peñaflor y Pepsico el volumen solo se cobra si llegó a CCC.</p>';
+  if (ss.length) {
+    h += '<h2>Supervisores</h2><div class="tw"><table><thead><tr><th class="l">Supervisor</th><th class="l">Premio</th><th>Logrado</th><th>Objetivo</th><th>Alcance</th><th>Premio</th></tr></thead><tbody>';
+    for (const s of ss) {
+      if (!s.emp.length) { h += '<tr><td class="l b">' + esc(s.n) + '</td><td class="l zero" colspan="5">Sin premios de empresas este mes</td></tr>'; continue; }
+      for (const e of s.emp) e.it.forEach((i, k) => { h += '<tr><td class="l b">' + (k ? '' : esc(s.n) + '<br><span class="arrow">' + esc(e.e) + ' · total ' + pesos(e.t) + '</span>') + '</td><td class="l">' + esc(i[0]) + '</td><td>' + num(i[2]) + '</td><td>' + num(i[3]) + '</td><td><span class="chip ' + cls(i[2], i[3]) + '">' + pct(i[2], i[3]) + '</span></td><td class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : '—') + '</td></tr>'; });
+    }
+    h += '</tbody></table></div><p class="note">Supervisora Peñaflor: litros de todo el equipo contra el objetivo del equipo, por categoría.</p>';
+  }
+  for (const c of (M.encurso || [])) {
+    const rows = Object.entries(c.v).filter(([cod]) => { const v = M.vend.find(x => x.c === cod); return v && (sel === 'Todos' || v.sup === sel); }).sort((a, b) => b[1] - a[1]);
+    if (!rows.length) continue;
+    const f = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+    h += '<h2>En curso · ' + esc(c.nombre) + '</h2><p class="note" style="margin:0 0 8px">Del ' + f(c.desde) + ' al ' + f(c.hasta) + ' · objetivo ' + c.obj.toLocaleString('es-AR') + ' unidades · premio ' + pesos(c.premio) + ' para quien llegue. Avance cargado al ' + f(c.corte) + '; se liquida al cierre.</p><div class="tw"><table><thead><tr><th class="l">Vendedor</th><th>Unidades</th><th>Objetivo</th><th>Alcance</th><th>Estado</th></tr></thead><tbody>' +
+      rows.map(([cod, u]) => { const v = M.vend.find(x => x.c === cod); return '<tr><td class="l b">' + esc(cod) + ' · ' + esc(v.n) + '</td><td>' + u.toLocaleString('es-AR') + '</td><td>' + c.obj.toLocaleString('es-AR') + '</td><td><span class="chip ' + cls(u, c.obj) + '">' + pct(u, c.obj) + '</span></td><td>' + (u >= c.obj ? '<span class="money">Llega · ' + pesos(c.premio) + '</span>' : 'faltan ' + (c.obj - u).toLocaleString('es-AR')) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  }
+  $('app').innerHTML = h;
+  document.querySelectorAll('tr.vrow').forEach(tr => tr.onclick = () => { const c = tr.dataset.c; st.open[c] = !st.open[c]; render(); });
+}
+init();
+</script></body></html>
