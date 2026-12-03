@@ -175,9 +175,9 @@ function renderEmpresa(E) {
   if (!filas.length) { $('app').innerHTML = h + '<div class="empty">Sin premios de ' + esc(E) + ' para este filtro.</div>'; return; }
   for (const g of grupos) {
     const fs = filas.filter(f => (f.g || '') === g), its = [];
-    fs.forEach(f => f.e.it.forEach(i => { if (!its.includes(i[0]) && !(i[5] === 0 && i[4] === 0 && /^Margen/.test(i[0]))) its.push(i[0]); }));
+    fs.forEach(f => f.e.it.forEach(i => { if (!its.includes(i[0]) && !(i[5] === 0 && i[4] === 0)) its.push(i[0]); }));
     h += '<h2>' + esc(E) + (g ? ' · ' + esc(g) : '') + '</h2><div class="tw"><table><thead><tr><th class="l">' + (fs.some(f => f.esSup) ? 'Supervisor' : 'Vendedor') + '</th>' + its.map(n => '<th>' + esc(n.replace(/^Volumen /, 'Vol. ')) + '</th>').join('') + '<th>Total</th></tr></thead><tbody>';
-    for (const f of fs.slice().sort((a, b) => b.e.t - a.e.t)) {
+    for (const f of fs.slice().sort((a, b) => (parseInt(a.n) || 0) - (parseInt(b.n) || 0))) {
       h += '<tr><td class="l b">' + esc(f.n) + (f.esSup ? '' : '<br><span class="arrow">' + esc(f.sup) + '</span>') + '</td>' + its.map(n => { const i = f.e.it.find(x => x[0] === n); if (!i) return '<td class="zero">—</td>'; return '<td title="' + esc(i[1]) + '"><span class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : '$ 0') + '</span><br><span class="chip ' + cls(i[2], i[3]) + '">' + num(i[2]) + ' / ' + num(i[3]) + '</span></td>'; }).join('') + '<td class="money">' + pesos(f.e.t) + '</td></tr>';
     }
     const tot = its.map(n => fs.reduce((a, f) => a + ((f.e.it.find(x => x[0] === n) || [])[4] || 0), 0)), cnt = its.map(n => fs.filter(f => ((f.e.it.find(x => x[0] === n) || [])[4] || 0) > 0).length);
