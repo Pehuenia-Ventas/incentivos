@@ -108,7 +108,7 @@ function render() {
     '<div class="kpi"><span class="t">Vendedores con premio</span><span class="v">' + conP + ' de ' + vs.length + '</span></div>' +
     porE.map(([e, t]) => '<div class="kpi"><span class="t">' + esc(e) + '</span><span class="v">' + pesos(t) + '</span></div>').join('') + '</div>';
   h += '<h2>Vendedores</h2><div class="tw"><table><thead><tr><th class="l">Vendedor</th><th class="l">Supervisor</th><th>Facturación</th><th>Marcas al 100%</th>' + EMPS.map(e => '<th>' + e + '</th>').join('') + '<th>Total</th><th></th></tr></thead><tbody>';
-  for (const v of vs.slice().sort((a, b) => b.t - a.t)) {
+  for (const v of vs.slice().sort((a, b) => +a.c - +b.c)) {
     const a = v.alc || {}, op = !!st.open[v.c];
     h += '<tr class="vrow" data-c="' + v.c + '"><td class="l b">' + esc(v.c) + ' · ' + esc(v.n) + '</td><td class="l">' + esc(v.sup) + '</td><td>' + (a.fac ? '<span class="chip ' + cls(a.fac[0], a.fac[1]) + '">' + pct(a.fac[0], a.fac[1]) + '</span>' : '—') + '</td><td>' + (a.marcas ? a.marcas[0] + ' de ' + a.marcas[1] : '—') + '</td>' +
       EMPS.map(e => { const x = v.emp.find(z => z.e === e); return '<td class="' + (x && x.t ? 'money' : 'zero') + '">' + (x ? (x.t ? pesos(x.t) : '$ 0') : '—') + '</td>'; }).join('') + '<td class="money">' + pesos(v.t) + '</td><td class="arrow">' + (op ? '▲' : '▼ detalle') + '</td></tr>';
@@ -121,7 +121,7 @@ function render() {
       if (!s.emp.length) { h += '<tr><td class="l b">' + esc(s.n) + '</td><td class="l zero" colspan="5">Sin premios de empresas este mes</td></tr>'; continue; }
       for (const e of s.emp) e.it.forEach((i, k) => { h += '<tr><td class="l b">' + (k ? '' : esc(s.n) + '<br><span class="arrow">' + esc(e.e) + ' · total ' + pesos(e.t) + '</span>') + '</td><td class="l">' + esc(i[0]) + '</td><td>' + num(i[2]) + '</td><td>' + num(i[3]) + '</td><td><span class="chip ' + cls(i[2], i[3]) + '">' + pct(i[2], i[3]) + '</span></td><td class="' + (i[4] ? 'money' : 'zero') + '">' + (i[4] ? pesos(i[4]) : (i[5] ? '$ 0' : '—')) + '</td></tr>'; });
     }
-    h += '</tbody></table></div><p class="note">Supervisora Peñaflor: litros de todo el equipo contra el objetivo del equipo, por categoría.</p>';
+    h += '</tbody></table></div><p class="note">Supervisores: todo se mide con el total del equipo contra el objetivo del equipo. Sin CCC general del equipo no cobran volumen.</p>';
   }
   for (const c of (M.encurso || [])) {
     const rows = Object.entries(c.v).filter(([cod]) => { const v = M.vend.find(x => x.c === cod); return v && (sel === 'Todos' || v.sup === sel); }).sort((a, b) => b[1] - a[1]);
@@ -136,7 +136,7 @@ function render() {
 /* Planilla: una fila por vendedor, columnas por empresa abiertas por KPI (como la planilla de premios) */
 function renderPlanilla() {
   const M = CFG.meses.find(m => m.k === st.mes), sel = st.sup;
-  const vs = M.vend.filter(v => sel === 'Todos' || v.sup === sel).slice().sort((a, b) => (+a.c >= 24 && +a.c <= 28) - (+b.c >= 24 && +b.c <= 28) || +a.c - +b.c);
+  const vs = M.vend.filter(v => sel === 'Todos' || v.sup === sel).slice().sort((a, b) => +a.c - +b.c);
   const ss = M.sups.filter(s => sel === 'Todos' || s.n === sel);
   const cols = []; /* [empresa, kpi] en orden de aparición */
   for (const E of EMPS) for (const v of M.vend) for (const e of v.emp) if (e.e === E) for (const i of e.it) if (i[5] > 0 && !cols.some(c => c[0] === E && c[1] === i[0])) cols.push([E, i[0]]);
@@ -151,9 +151,9 @@ function renderPlanilla() {
   const tc = cols.map(c => vs.reduce((a, v) => a + (celda(v.emp, c[0], c[1])[1] || 0), 0));
   h += '</tbody><tfoot><tr><td class="l">Total vendedores</td><td></td>' + tc.map((t, k) => '<td class="money' + (k && cols[k - 1][0] !== cols[k][0] ? ' e0' : '') + '">' + pesos(t).replace('$ ', '$') + '</td>').join('') + '<td class="money">' + pesos(vs.reduce((a, v) => a + v.t, 0)) + '</td></tr></tfoot></table></div>';
   /* supervisores */
-  const sc = []; for (const s of ss) for (const e of s.emp) for (const i of e.it) if (!sc.some(c => c[0] === e.e && c[1] === i[0])) sc.push([e.e, i[0], e.g]);
+  const sc = []; for (const E of EMPS) for (const s of ss) for (const e of s.emp) if (e.e === E) for (const i of e.it) if (i[5] > 0 && !sc.some(c => c[0] === e.e && c[1] === i[0])) sc.push([e.e, i[0], e.g]);
   if (ss.length) {
-    h += '<h2>Supervisores</h2><div class="tw"><table class="plan"><thead><tr><th class="l" rowspan="2">Supervisor</th>' + [...new Set(sc.map(c => c[0]))].map(E => '<th class="e" colspan="' + sc.filter(c => c[0] === E).length + '">' + esc(E) + ' · supervisora</th>').join('') + '<th rowspan="2">Total abonado</th></tr><tr>' + sc.map(c => '<th class="k">' + esc(corto(c[1])) + '</th>').join('') + '</tr></thead><tbody>' +
+    h += '<h2>Supervisores</h2><div class="tw"><table class="plan"><thead><tr><th class="l" rowspan="2">Supervisor</th>' + [...new Set(sc.map(c => c[0]))].map(E => '<th class="e" colspan="' + sc.filter(c => c[0] === E).length + '">' + esc(E) + '</th>').join('') + '<th rowspan="2">Total abonado</th></tr><tr>' + sc.map(c => '<th class="k">' + esc(corto(c[1])) + '</th>').join('') + '</tr></thead><tbody>' +
       ss.map(s => '<tr><td class="l b">' + esc(s.n) + '</td>' + sc.map(c => { const [i, p] = celda(s.emp, c[0], c[1]); return '<td class="' + (p ? 'money' : 'zero') + '"' + (i ? ' title="' + esc(Math.round(i[2]).toLocaleString('es-AR') + ' de ' + Math.round(i[3]).toLocaleString('es-AR')) + '"' : '') + '>' + fmtC(p) + '</td>'; }).join('') + '<td class="money">' + pesos(s.t) + '</td></tr>').join('') + '</tbody></table></div>';
   }
   /* subtotales por empresa */
