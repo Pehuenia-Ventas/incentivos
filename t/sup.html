@@ -40,6 +40,19 @@ td.b{font-weight:700}
 .chart svg text{fill:var(--muted);font-size:11px}
 .empty{padding:16px;color:var(--muted);text-align:center}
 #msg{padding:40px 16px;text-align:center;color:var(--muted)}
+.dias{display:grid;gap:8px}
+details.dia{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 12px}
+details.dia summary{cursor:pointer;padding:10px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;list-style:none}
+details.dia summary::-webkit-details-marker{display:none}
+details.dia summary::before{content:'▸';color:var(--muted);margin-right:2px}details.dia[open] summary::before{content:'▾'}
+details.dia .res{margin-left:auto;font-weight:600;font-size:13px}.res.ok{color:var(--pos)}.res.bad{color:var(--neg)}.res.warn{color:#B8860B}.res.nd{color:var(--muted)}
+details.dia ul{list-style:none;margin:0 0 10px;padding:0;border-top:1px solid var(--line)}
+details.dia li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px;align-items:baseline}
+details.dia li:last-child{border-bottom:0}
+details.dia .ico{font-weight:700;text-align:center}details.dia .hr{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+details.dia .st{grid-column:2/4;font-size:11px;color:var(--muted)}
+li.ok .ico{color:var(--pos)}li.bad .ico{color:var(--neg)}li.warn .ico{color:#B8860B}li.nd .ico{color:var(--muted)}li.extra .ico{color:var(--acomp,#2E86AB)}
+.tag{font-size:10.5px;color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:1px 5px;margin-left:4px;white-space:nowrap}
 tr.nd td{background:var(--nd-bg);color:var(--muted)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:-1px;background:var(--line)}
 .dot.ok{background:var(--pos)}.dot.warn{background:#D4A017}.dot.bad{background:var(--neg)}.dot.nd{background:var(--solo)}
@@ -81,6 +94,30 @@ function habiles(a, b) {
   if (b > AYER) b = AYER; let n = 0;
   for (let d = new Date(a + 'T12:00:00'); ymd(d) <= b; d.setDate(d.getDate() + 1)) if (d.getDay() !== 0) n++;
   return n;
+}
+// 2 · Tareas por día (pedido 8/12): filas de _Tareas vía doGet [fecha, supervisor, tarea, horario, estado]
+const TAREAS_CIERRE = ['acompanamiento en ruta', 'visita a principales clientes', 'cobranza', 'coaching', 'check de zona de visita', 'relevamiento de mercado', 'matinal', 'captura de mayorista', 'check gps', 'gestion de exhibidores ruta del merchan', 'vespertina'];
+const nrm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+const DIAS_SEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+function tareasHtml() {
+  if (!Array.isArray(D.tareas)) return '';
+  const [ini, fin] = periodo(), sel = st.sup;
+  const rows = D.tareas.filter(r => r[0] >= ini && r[0] <= fin && (sel === 'Todos' || r[1] === sel)), G = [], gi = {};
+  rows.forEach(r => { const k = r[0] + '|' + r[1]; if (!(k in gi)) { gi[k] = G.length; G.push({ f: r[0], s: r[1], t: [] }); } G[gi[k]].t.push(r); });
+  const ic = e => e === 'Cumplida' ? ['ok', '✓'] : e === 'No cumplida' ? ['bad', '✗'] : e === 'Sin cierre' ? ['bad', '✗'] : e === 'Esperando cierre' ? ['nd', '…'] : e === 'Hecha sin agendar' ? ['extra', '+'] : ['warn', '?'];
+  let abiertos = 0, h = '<h2>2 · Tareas por día: agendadas y cumplidas</h2>';
+  if (!G.length) return h + '<div class="card empty">Sin tareas agendadas en el período</div>';
+  h += '<div class="dias">' + G.map(g => {
+    const ag = g.t.filter(r => r[4] !== 'Hecha sin agendar'), cu = ag.filter(r => r[4] === 'Cumplida').length;
+    const est = ag.some(r => r[4] === 'Esperando cierre') ? ['nd', 'Esperando cierre'] : ag.some(r => r[4] === 'Sin cierre') ? ['bad', 'Sin cierre'] :
+      [!ag.length ? 'nd' : cu / ag.length > 0.9 ? 'ok' : cu / ag.length >= 0.7 ? 'warn' : 'bad', cu + ' de ' + ag.length + ' cumplidas (' + (ag.length ? Math.round(cu / ag.length * 100) : 0) + '%)'];
+    const d = new Date(g.f + 'T12:00:00'), open = est[1] !== 'Esperando cierre' && abiertos < 3 ? (abiertos++, ' open') : '';
+    return '<details class="dia"' + open + '><summary><span class="dot ' + est[0] + '"></span><b>' + DIAS_SEM[d.getDay()] + ' ' + fdm(g.f) + '</b> · ' + esc(g.s) + '<span class="res ' + est[0] + '">' + est[1] + '</span></summary><ul>' +
+      g.t.map(r => { const [c, sym] = ic(r[4]), fuera = r[4] !== 'Hecha sin agendar' && TAREAS_CIERRE.indexOf(nrm(r[2]).replace(/ – .*$/, '')) < 0;
+        return '<li class="' + c + '"><span class="ico">' + sym + '</span><span class="tn">' + esc(r[2]) + (fuera ? ' <span class="tag">no está en el formulario de cierre</span>' : '') + '</span><span class="hr">' + esc(r[3]) + '</span>' + (/^(Cumplida|No cumplida)$/.test(r[4]) ? '' : '<span class="st">' + esc(r[4]) + '</span>') + '</li>'; }).join('') +
+      '</ul></details>';
+  }).join('') + '</div><p class="note">Una tarea cuenta como cumplida si el supervisor la marcó en "Tareas realizadas" del cierre diario. Las tareas que no figuran en la lista del formulario no se pueden marcar y quedan como no cumplidas. "+" = tarea marcada en el cierre que no estaba en la agenda.</p>';
+  return h;
 }
 let D = null;
 const st = { mes: '', desde: '', hasta: '', sup: 'Todos' };
@@ -217,22 +254,23 @@ function render() {
     : '<div class="kpi"><span class="t">Variación de ventas acompañado</span><span class="v ' + cls(k.vm) + '">' + var1(k.vm) + '</span><span class="n">Venta diaria acompañado vs. solo</span></div>' +
       '<div class="kpi"><span class="t">Variación de clientes visitados</span><span class="v ' + cls(k.vc) + '">' + var1(k.vc) + '</span><span class="n">Negativo = visita menos clientes acompañado</span></div>') +
     '<div class="kpi"><span class="t">Efectividad en clientes VIP</span><span class="v">' + pct(k.ef) + '</span><span class="n">Visitas VIP con venta importante / visitas VIP</span></div></div>';
-  h += '<h2>1 · Ranking y semáforo de supervisores</h2><div class="tw"><table><thead><tr><th class="l">Supervisor</th><th>Tareas agendadas</th><th>Reportes cerrados</th><th>% Cumplimiento</th><th>Salidas a ruta</th><th>Impacto en ventas (%)</th><th class="l">Diagnóstico automático</th></tr></thead><tbody>' +
-    (rank.length ? rank.map(r => '<tr class="' + r.sem + '"><td class="l"><span class="dot ' + r.sem + '"></span>' + esc(r.s) + '</td><td>' + r.plan + '</td><td>' + r.rep + '</td><td>' + pct(r.pc) + '</td><td>' + r.ruta + '</td><td>' + var1(r.iv) + (NUEVO && r.nSal ? ' <span class="w">(' + r.nSal + ')</span>' : '') + '</td><td class="l b why">' + esc(r.diag) + '<span class="w">' + esc(r.why) + '</span></td></tr>').join('') : '<tr><td colspan="7" class="empty">Sin supervisores</td></tr>') +
+  h += '<h2>1 · Ranking y semáforo de supervisores</h2><div class="tw"><table><thead><tr><th class="l">Supervisor</th><th>Tareas agendadas</th><th>Tareas cumplidas</th><th>Reportes cerrados</th><th>% Cumplimiento</th><th>Salidas a ruta</th><th>Impacto en ventas (%)</th><th class="l">Diagnóstico automático</th></tr></thead><tbody>' +
+    (rank.length ? rank.map(r => '<tr class="' + r.sem + '"><td class="l"><span class="dot ' + r.sem + '"></span>' + esc(r.s) + '</td><td>' + r.plan + '</td><td>' + r.cum + '</td><td>' + r.rep + '</td><td>' + pct(r.pc) + '</td><td>' + r.ruta + '</td><td>' + var1(r.iv) + (NUEVO && r.nSal ? ' <span class="w">(' + r.nSal + ')</span>' : '') + '</td><td class="l b why">' + esc(r.diag) + '<span class="w">' + esc(r.why) + '</span></td></tr>').join('') : '<tr><td colspan="8" class="empty">Sin supervisores</td></tr>') +
     '</tbody></table></div><div class="leyenda"><span><span class="dot ok"></span>Verde: cumplimiento mayor a 90% y la venta sube en las salidas, o efectividad VIP mayor a 60%</span><span><span class="dot warn"></span>Amarillo: cumplimiento 70% a 90%, menos ' + (NUEVO ? 'artículos' : 'clientes') + ' sin bajar la venta, o sin agenda cargada</span><span><span class="dot bad"></span>Rojo: cumplimiento menor a 70%, o bajan venta y ' + (NUEVO ? 'artículos' : 'clientes') + ' en las salidas</span><span><span class="dot nd"></span>Gris: todavía no hay días terminados</span></div>' +
     '<p class="note">Ordenado por % de cumplimiento. Solo cuentan los días ya terminados; el día de hoy se suma cuando el supervisor manda el cierre.' + (pendHoy ? ' Hoy hay ' + plural(pendHoy, 'agenda', 'agendas') + ' esperando cierre.' : '') + '</p>';
-  h += '<h2>2 · Efectividad estratégica en clientes VIP</h2><div class="tw"><table><thead><tr><th class="l">Supervisor</th><th>Visitas a Clientes VIP</th><th>Ventas Importantes Cerradas</th><th>Monto Total Cerrado en VIP</th><th>% Efectividad VIP</th></tr></thead><tbody>' +
+  h += tareasHtml();
+  h += '<h2>3 · Efectividad estratégica en clientes VIP</h2><div class="tw"><table><thead><tr><th class="l">Supervisor</th><th>Visitas a Clientes VIP</th><th>Ventas Importantes Cerradas</th><th>Monto Total Cerrado en VIP</th><th>% Efectividad VIP</th></tr></thead><tbody>' +
     rank.slice().sort((a, b) => (b.ef || 0) - (a.ef || 0)).map(r => '<tr' + (r.ef != null && r.ef > (D.estratega || 0.6) ? ' class="ok"' : '') + '><td class="l">' + esc(r.s) + '</td><td>' + r.vis + '</td><td>' + r.cie + '</td><td>' + pesos(r.mon) + '</td><td class="b">' + pct(r.ef) + '</td></tr>').join('') +
     '</tbody></table></div><p class="note">Venta importante = el cliente VIP compró ese día ' + pesos(D.minVip) + ' o más (cruzado con el Excel de ventas).</p>';
   if (NUEVO) {
     const res = t => /^Ayud/.test(t) ? 'ok' : /^Lo retras/.test(t) ? 'bad' : /^Sin diferencia/.test(t) ? 'warn' : 'nd';
     const p2 = x => num(x) == null ? '—' : pesos(x), a1 = x => num(x) == null ? '—' : String(x).replace('.', ',');
-    h += '<h2>3 · Salidas: día de la salida vs. últimas 2 visitas</h2><div class="tw"><table><thead><tr><th class="l">Fecha</th><th class="l">Supervisor</th><th class="l">Vendedor</th><th>Facturación del día</th><th>Prom. últimas 2 visitas</th><th>Variación</th><th>Artículos del día</th><th>Prom. artículos</th><th>Variación</th><th class="l">Resultado</th></tr></thead><tbody>' +
+    h += '<h2>4 · Salidas: día de la salida vs. últimas 2 visitas</h2><div class="tw"><table><thead><tr><th class="l">Fecha</th><th class="l">Supervisor</th><th class="l">Vendedor</th><th>Facturación del día</th><th>Prom. últimas 2 visitas</th><th>Variación</th><th>Artículos del día</th><th>Prom. artículos</th><th>Variación</th><th class="l">Resultado</th></tr></thead><tbody>' +
       (sal.length ? sal.map(r => '<tr><td class="l">' + fdm(r[0]) + '</td><td class="l">' + esc(r[1]) + '</td><td class="l">' + esc(r[3]) + '</td><td>' + p2(r[4]) + '</td><td>' + p2(r[5]) + '</td><td class="b ' + cls(num(r[6])) + '">' + var1(num(r[6])) + '</td><td>' + a1(r[7]) + '</td><td>' + a1(r[8]) + '</td><td class="' + cls(num(r[9])) + '">' + var1(num(r[9])) + '</td><td class="l"><span class="dot ' + res(r[11]) + '"></span>' + esc(r[11]) + (r[10] ? ' <span class="w" style="display:inline;font-size:11px;color:var(--muted)">· ' + esc(r[10]) + '</span>' : '') + '</td></tr>').join('') : '<tr><td colspan="10" class="empty">Sin salidas en el período</td></tr>') +
       '</tbody></table></div><p class="note">Cada salida se compara con las 2 visitas anteriores del vendedor con el mismo día de visita (el día de la semana, o el que marca el calendario de fiestas; sin contar días en que también salió acompañado). Facturación con IVA; verde o rojo con más de ±' + Math.round((D.umbral || 0.05) * 100) + '%.</p>';
     $('app').innerHTML = h; return;
   }
-  h += '<h2>3 · Vendedor solo vs. acompañado</h2><div class="tw"><table><thead><tr><th class="l">Vendedor</th><th>Venta prom. diaria solo</th><th>Venta prom. diaria acompañado</th><th>Clientes prom. solo</th><th>Clientes prom. acompañado</th><th>Variación venta</th><th>Variación clientes</th></tr></thead><tbody>' +
+  h += '<h2>4 · Vendedor solo vs. acompañado</h2><div class="tw"><table><thead><tr><th class="l">Vendedor</th><th>Venta prom. diaria solo</th><th>Venta prom. diaria acompañado</th><th>Clientes prom. solo</th><th>Clientes prom. acompañado</th><th>Variación venta</th><th>Variación clientes</th></tr></thead><tbody>' +
     (vend.length ? vend.map(x => '<tr><td class="l">' + esc(x.v) + '</td><td>' + (x.sm == null ? '—' : pesos(x.sm)) + '</td><td>' + (x.am == null ? '—' : pesos(x.am)) + '</td><td>' + n1(x.sc) + '</td><td>' + n1(x.ac) + '</td><td class="' + cls(x.vm) + '">' + var1(x.vm) + '</td><td class="' + cls(x.vc) + '">' + var1(x.vc) + '</td></tr>').join('') : '<tr><td colspan="7" class="empty">Sin ventas cargadas para el período</td></tr>') +
     '</tbody></table></div>';
   h += '<div class="charts"><div class="chart"><h3>Venta promedio diaria: solo vs. acompañado</h3><div class="leg"><span><i style="background:var(--solo)"></i>Solo</span><span><i style="background:var(--acomp)"></i>Acompañado</span></div>' + barras(vend, 'sm', 'am', x => x == null ? '—' : '$' + Math.round(x / 1000).toLocaleString('es-AR') + 'k') + '</div>' +
