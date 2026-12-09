@@ -1,0 +1,69 @@
+# Reloj del motor (pedido 9/12): el horario de GitHub no arranca el motor de los tableros (repo privado), así que este reloj lo dispara a mano por la API.
+# Dispara "Tableros" de incentivos-motor de lunes a viernes a las :50 de 7:50 a 15:50 (hora argentina) y los sábados trabajados de la lista.
+# Cada corrida del reloj dura hasta ~5 h 20 min y al final arranca la siguiente (cadena sin fin). En repo público los minutos no se cobran.
+# Secreto necesario en ESTE repo: MOTOR_TOKEN (token con permiso "Actions: lectura y escritura" sobre incentivos-motor).
+name: Reloj motor
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * *'
+permissions:
+  actions: write
+concurrency:
+  group: reloj
+  cancel-in-progress: false
+jobs:
+  reloj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Disparar el motor en cada horario
+        env:
+          MOTOR_TOKEN: ${{ secrets.MOTOR_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          cat > /tmp/reloj.py <<'PY'
+          import os, json, time, datetime, urllib.request
+          from zoneinfo import ZoneInfo
+          AR = ZoneInfo('America/Argentina/Buenos_Aires')
+          SAB = {'2026-12-12', '2026-12-19', '2027-01-09'}  # sábados trabajados (igual que motor/sabados.txt)
+          NO = {'2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'}  # días sin trabajo
+          HORAS = range(7, 16)  # 7:50 a 15:50
+          def slots(desde):
+              for k in range(0, 10):
+                  d = (desde + datetime.timedelta(days=k)).date()
+                  if d.weekday() == 6 or d.isoformat() in NO: continue
+                  if d.weekday() == 5 and d.isoformat() not in SAB: continue
+                  for h in HORAS:
+                      t = datetime.datetime(d.year, d.month, d.day, h, 50, tzinfo=AR)
+                      if t >= desde: yield t
+          def api(url, tok, body=None):
+              r = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method='POST' if body is not None else 'GET',
+                  headers={'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+              with urllib.request.urlopen(r, timeout=30) as f: t = f.read(); return json.loads(t) if t else {}
+          repo, me, gt, mt = os.environ['REPO'], int(os.environ['RUN_ID']), os.environ['GH_TOKEN'], os.environ.get('MOTOR_TOKEN', '')
+          if not mt: print('Falta el secreto MOTOR_TOKEN'); raise SystemExit(1)
+          # si ya hay otro reloj andando, este no hace falta
+          otros = [r for s in ('in_progress', 'queued') for r in api(f'https://api.github.com/repos/{repo}/actions/workflows/reloj.yml/runs?status={s}', gt).get('workflow_runs', []) if r['id'] != me]
+          if any(r['id'] < me for r in otros): print('Ya hay un reloj andando:', [r['id'] for r in otros]); raise SystemExit(0)
+          ini, LIM = time.time(), 5 * 3600 + 15 * 60
+          while True:
+              now = datetime.datetime.now(AR)
+              nxt = next(slots(now - datetime.timedelta(minutes=4)))
+              espera = (nxt - now).total_seconds()
+              if time.time() - ini + max(espera, 0) > LIM: break
+              print('Próxima corrida:', nxt.strftime('%d/%m %H:%M'), flush=True)
+              if espera > 0: time.sleep(espera)
+              for intento in range(3):
+                  try:
+                      api('https://api.github.com/repos/Pehuenia-Ventas/incentivos-motor/actions/workflows/tableros.yml/dispatches', mt, {'ref': 'main', 'inputs': {'modo': 'auto', 'publicar': 'si'}})
+                      print('Motor disparado', nxt.strftime('%d/%m %H:%M'), flush=True); break
+                  except Exception as e:
+                      print('No se pudo disparar (intento %d):' % (intento + 1), e, flush=True); time.sleep(30)
+              time.sleep(300)
+          api(f'https://api.github.com/repos/{repo}/actions/workflows/reloj.yml/dispatches', gt, {'ref': 'main'})
+          print('Reloj: sigue en una corrida nueva')
+          PY
+          python3 /tmp/reloj.py
