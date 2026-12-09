@@ -441,7 +441,7 @@ let RPV = null;
 const pvOf = v => (RPV && RPV.vs.find(x => String(x.cod) === String(v.cod))) || v;
 function needTag(obj, conPV, money){ const f = obj - conPV; if (!(obj > 0)) return '<span class="muted">—</span>'; if (f <= 0) return '<span class="need ok">✓ cumplido</span>'; if (!DQ) return '<span class="need bad">mes cerrado</span>'; const pd = f / DQ; const atras = conPV < obj * DJ / CFG.habiles.length; return `<span class="need ${atras ? 'late' : ''}" title="${atras ? 'Va atrasado contra el ritmo del mes' : 'Va en ritmo'}">${money ? fmtK(pd) + ' por día' : (pd < 1 ? '1 cliente cada ' + Math.max(2, Math.floor(1 / pd)) + ' días' : Math.ceil(pd - 1e-9) + (Math.ceil(pd - 1e-9) === 1 ? ' cliente' : ' clientes') + ' por día')}</span>`; }
 const pvTxt = (d, money) => d > 0 ? `<span class="muted">+${money ? fmtK(d) : d} preventa</span>` : '';
-const pgTab = (PG ? [['batallapg','Batalla P&amp;G']] : []).concat(CFG.inn ? [['inn','Batalla innovaciones']] : [], CFG.gaona ? [['gaona','Gaona']] : [], CFG.lit && (!SOLO || CFG.lit.obj[SOLO]) ? [['litros','Litros']] : [], CFG.esp && (!SOLO || CFG.esp.obj[SOLO]) ? [['esp','Espumantes']] : []);
+const pgTab = (PG ? [['batallapg','Batalla P&amp;G']] : []).concat(CFG.inn ? [['inn','Batalla innovaciones']] : [], CFG.gaona ? [['gaona','Gaona']] : [], CFG.gk ? [['gk','Gaona diciembre']] : [], CFG.lit && (!SOLO || CFG.lit.obj[SOLO]) ? [['litros','Litros']] : [], CFG.esp && (!SOLO || CFG.esp.obj[SOLO]) ? [['esp','Espumantes']] : []);
 const GKT = CFG.geok ? [['geof','Facturación Georgalos']] : [];
 const GCT = CFG.gcob && !SOLO ? [['gcob','Concurso Gaona 1 a 10']] : []; /* pedido 27/11: en el general de Peñaflor */
 const GGT = CFG.gg && Object.keys(CFG.gg.obj || {}).some(c => !SOLO || String(c) === String(SOLO)) ? [['georgalos','Georgalos']] : [];
@@ -1094,6 +1094,27 @@ async function handleFile(file){
 }
 
 /* ===== Reglas ===== */
+/* ===== Gaona KAF diciembre (pedido 9/12): objetivo de bultos por vendedor 24 a 27. Premio único $150.000 al vendedor que cumple; si el equipo llega al objetivo total, la supervisora cobra $100.000.
+   Bultos = cajas de todos los productos Gaona (venta menos rechazos ÷ unidades por caja del nombre del artículo), incluidas Fiestas y Familia a la Mesa. ===== */
+function gkView(){
+  const K = CFG.gk, S = (SNAP && SNAP.gk) || { v: {} }; if (!K) return '';
+  const n0 = x => Math.round(x || 0).toLocaleString('es-AR'), pesos = x => '$' + Math.round(x || 0).toLocaleString('es-AR');
+  const hab = (K.habiles || []), quedan = S.maxF ? hab.filter(d => d > S.maxF).length : hab.length;
+  const cods = Object.keys(K.obj).filter(c => !K.solo || String(c) === String(K.solo));
+  const rows = cods.map(c => { const o = K.obj[c], b = (S.v || {})[c] || 0; return { c, n: (K.nom || {})[c] || ('Vendedor ' + c), o, b, p: o ? b / o : null, falta: Math.max(0, o - b) }; });
+  const pd = f => f <= 0 ? '<span class="cell good">✓ cumplido</span>' : quedan ? n0(Math.ceil(f / quedan)) + ' por día' : '<span class="muted">mes cerrado</span>';
+  const pc = p => p == null ? '—' : `<span class="cell ${p >= 1 ? 'good' : p >= 0.7 ? '' : 'bad'}">${p >= 1 ? '✓ ' : ''}${Math.round(p * 100)}%</span>`;
+  let h = howto('Cómo funciona Gaona ' + esc(K.mes || ''), ['Cada vendedor tiene un <b>objetivo de bultos de Gaona</b> para ' + esc(K.mes || 'el mes') + '.', 'Si llegás a tu objetivo cobrás <b>' + pesos(K.premio) + '</b>, por única vez.', 'Bultos = cajas de todos los productos Gaona (venta menos rechazos ÷ unidades por caja del artículo; ej. 40X110G = 40). Suman también Fiestas y Familia a la Mesa.'].concat(K.solo ? [] : ['Si el equipo llega al <b>objetivo total</b> (' + n0(K.tot) + ' bultos), la supervisora ' + esc(K.sup || '') + ' cobra <b>' + pesos(K.premioSup) + '</b>.']), true);
+  const tb = Object.keys(K.obj).reduce((a, c) => a + ((S.v || {})[c] || 0), 0);
+  if (K.solo && rows[0]) { const r = rows[0];
+    h += `<div class="kpis"><div class="kpi"><span class="eyebrow">Mis bultos Gaona</span><span class="v">${n0(r.b)} <span class="muted" style="font-size:20px">/ ${n0(r.o)}</span></span><span class="s">${r.falta ? 'faltan <b>' + n0(r.falta) + '</b> bultos' : '✓ objetivo cumplido'}</span><div class="bar"><i style="width:${Math.min(r.p || 0, 1) * 100}%"></i></div></div><div class="kpi"><span class="eyebrow">Para llegar</span><span class="v" style="font-size:22px">${pd(r.falta)}</span><span class="s">${quedan} días hábiles que quedan</span></div><div class="kpi"><span class="eyebrow">Premio</span><span class="v">${pesos(K.premio)}</span><span class="s">${r.falta ? 'se cobra al llegar al objetivo' : '<b style="color:var(--good)">ganado</b>'}</span></div></div>`;
+  } else {
+    const ft = Math.max(0, K.tot - tb);
+    h += `<div class="kpis"><div class="kpi"><span class="eyebrow">Objetivo total del equipo</span><span class="v">${n0(tb)} <span class="muted" style="font-size:20px">/ ${n0(K.tot)}</span></span><span class="s">${ft ? 'faltan <b>' + n0(ft) + '</b> bultos' : '<b style="color:var(--good)">✓ el equipo llegó</b>'}</span><div class="bar"><i style="width:${Math.min(K.tot ? tb / K.tot : 0, 1) * 100}%"></i></div></div><div class="kpi"><span class="eyebrow">Para llegar</span><span class="v" style="font-size:22px">${pd(ft)}</span><span class="s">${quedan} días hábiles que quedan</span></div><div class="kpi"><span class="eyebrow">Supervisora ${esc(K.sup || '')}</span><span class="v">${pesos(K.premioSup)}</span><span class="s">${ft ? 'se cobra si el equipo llega al total' : '<b style="color:var(--good)">ganado</b>'}</span></div></div>`;
+  }
+  h += `<div class="panel"><div class="panel-h"><h3>Objetivo de bultos Gaona · ${esc(K.mes || '')}</h3></div><div class="tw" style="border:0"><table><thead><tr><th class="l">Vendedor</th><th>Objetivo</th><th>Bultos</th><th>Cumplimiento</th><th>Faltan</th><th class="l">Por día</th><th class="l">Premio</th></tr></thead><tbody>${rows.map(r => `<tr><td class="l name">${r.c} · ${esc(r.n)}</td><td>${n0(r.o)}</td><td class="tot">${n0(r.b)}</td><td>${pc(r.p)}</td><td>${r.falta ? n0(r.falta) : '—'}</td><td class="l">${pd(r.falta)}</td><td class="l">${r.falta ? '<span class="muted">—</span>' : '<span class="cell good">✓ ' + pesos(K.premio) + '</span>'}</td></tr>`).join('')}</tbody>${K.solo ? '' : `<tfoot><tr><td class="l">Total equipo</td><td>${n0(K.tot)}</td><td>${n0(tb)}</td><td>${pc(K.tot ? tb / K.tot : null)}</td><td>${n0(Math.max(0, K.tot - tb))}</td><td></td><td></td></tr></tfoot>`}</table></div>${S.maxF ? `<p class="note">Ventas hasta el ${S.maxF.slice(8, 10)}/${S.maxF.slice(5, 7)}.</p>` : ''}</div>`;
+  return h;
+}
 /* ===== Gaona: $ por caja sobre el objetivo, se paga si el equipo llega al objetivo general ===== */
 const fmtC = n => (Math.round((n || 0) * 10) / 10).toLocaleString('es-AR', {maximumFractionDigits:1});
 function viewGaona(){
@@ -1475,7 +1496,7 @@ function render(){
   RPV = SNAP && SNAP.pv ? computeP(CFG, { ...SNAP, v: SNAP.pv.v || {}, pg: SNAP.pv.pg || SNAP.pg }) : null;
   if (CFG.ext) { R.sumV = CFG.ext.sumV; R.sumS = CFG.ext.sumS; R.vs.forEach(v => { v.prob = (R.sumV + R.sumS) ? v.cup / (R.sumV + R.sumS) : null; }); }
   renderHeader(); renderTabs();
-  const v = { fresc: viewFresc, cierres: viewCierres, om: viewOM, planas: viewPlanAS, cierre: viewCierre, resumen: viewResumen, puntos: viewPuntos, tost: viewTost, millas: viewMillas, geof: viewGeoF, gcob: gcobView, marcas: viewMarcas, batalla: viewBatalla, batallapg: viewBatallaPG, pgq: viewPGQ, pgqb: viewPGQB, inn: viewInn, gaona: viewGaona, litros: viewLitros, esp: viewEsp, georgalos: viewGeorgalos, equipo: viewEquipo, supervisor: viewSupervisor, ficha: viewFicha, objetivos: viewObjetivos, reglas: viewReglas }[st.tab] || viewResumen;
+  const v = { fresc: viewFresc, cierres: viewCierres, om: viewOM, planas: viewPlanAS, cierre: viewCierre, resumen: viewResumen, puntos: viewPuntos, tost: viewTost, millas: viewMillas, geof: viewGeoF, gcob: gcobView, marcas: viewMarcas, batalla: viewBatalla, batallapg: viewBatallaPG, pgq: viewPGQ, pgqb: viewPGQB, inn: viewInn, gaona: viewGaona, gk: gkView, litros: viewLitros, esp: viewEsp, georgalos: viewGeorgalos, equipo: viewEquipo, supervisor: viewSupervisor, ficha: viewFicha, objetivos: viewObjetivos, reglas: viewReglas }[st.tab] || viewResumen;
   $('#view').innerHTML = v();
 }
 async function exportTable(id, name){
