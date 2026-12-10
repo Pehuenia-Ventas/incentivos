@@ -45,9 +45,7 @@ jobs:
               with urllib.request.urlopen(r, timeout=30) as f: t = f.read(); return json.loads(t) if t else {}
           repo, me, gt, mt = os.environ['REPO'], int(os.environ['RUN_ID']), os.environ['GH_TOKEN'], os.environ.get('MOTOR_TOKEN', '')
           if not mt: print('Falta el secreto MOTOR_TOKEN'); raise SystemExit(1)
-          # si ya hay otro reloj andando, este no hace falta
-          otros = [r for s in ('in_progress', 'queued') for r in api(f'https://api.github.com/repos/{repo}/actions/workflows/reloj.yml/runs?status={s}', gt).get('workflow_runs', []) if r['id'] != me]
-          if any(r['id'] < me for r in otros): print('Ya hay un reloj andando:', [r['id'] for r in otros]); raise SystemExit(0)
+          # sin control de duplicados: la concurrencia "reloj" ya deja uno solo a la vez (el control cortaba la cadena, arreglo 10/12)
           ini, LIM = time.time(), 5 * 3600 + 15 * 60
           while True:
               now = datetime.datetime.now(AR)
