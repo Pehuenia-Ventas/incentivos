@@ -102,7 +102,7 @@ function habiles(a, b) {
   return n;
 }
 // 2 · Tareas por día (pedido 8/12): filas de _Tareas vía doGet [fecha, supervisor, tarea, horario, estado]
-const TAREAS_CIERRE = ['acompanamiento en ruta', 'visita a principales clientes', 'cobranza', 'coaching', 'check de zona de visita', 'relevamiento de mercado', 'matinal', 'captura de mayorista', 'check gps', 'gestion de exhibidores ruta del merchan', 'vespertina',
+const TAREAS_CIERRE = ['acompanamiento en ruta', 'visita a principales clientes', 'cobranza', 'coaching', 'check de zona de visita', 'relevamiento de mercado', 'matinal', 'captura de mayorista', 'check gps', 'gestion de exhibidores ruta del merchan', 'vespertina', 'relevamiento de tp',
   // variantes escritas a mano que el script toma como la misma tarea (ALIAS_TAREAS, 9/12)
   'gestion de exhibidores ruta del mercha', 'vespertina presencial', 'acompanamiento en rut'];
 const nrm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
