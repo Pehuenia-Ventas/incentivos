@@ -1,5 +1,5 @@
 # Reloj del motor (pedido 9/12): el horario de GitHub no arranca el motor de los tableros (repo privado), así que este reloj lo dispara a mano por la API.
-# Dispara "Tableros" de incentivos-motor de lunes a viernes a las :50 de 7:50 a 15:50 (hora argentina) y los sábados trabajados de la lista.
+# Dispara "Tableros" de incentivos-motor de lunes a viernes a las :10 de 8:10 a 16:10 (hora argentina) y los sábados trabajados de la lista.
 # Cada corrida del reloj dura ~5 h 15 min (espera aunque no haya corrida en ese lapso; arreglo 10/12 del bucle) y al final arranca la siguiente (cadena sin fin). En repo público los minutos no se cobran.
 # Secreto necesario en ESTE repo: MOTOR_TOKEN (token con permiso "Actions: lectura y escritura" sobre incentivos-motor).
 name: Reloj motor
@@ -30,14 +30,14 @@ jobs:
           AR = ZoneInfo('America/Argentina/Buenos_Aires')
           SAB = {'2026-12-12', '2026-12-19', '2027-01-09'}  # sábados trabajados (igual que motor/sabados.txt)
           NO = {'2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'}  # días sin trabajo
-          HORAS = range(7, 16)  # 7:50 a 15:50
+          HORAS = range(8, 17)  # 8:10 a 16:10 (pedido 11/12: la base se actualiza en punto)
           def slots(desde):
               for k in range(0, 10):
                   d = (desde + datetime.timedelta(days=k)).date()
                   if d.weekday() == 6 or d.isoformat() in NO: continue
                   if d.weekday() == 5 and d.isoformat() not in SAB: continue
                   for h in HORAS:
-                      t = datetime.datetime(d.year, d.month, d.day, h, 50, tzinfo=AR)
+                      t = datetime.datetime(d.year, d.month, d.day, h, 10, tzinfo=AR)
                       if t >= desde: yield t
           def api(url, tok, body=None):
               r = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method='POST' if body is not None else 'GET',
