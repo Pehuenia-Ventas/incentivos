@@ -47,7 +47,7 @@ body.ancho .wrap{max-width:none}
 <div class="filters">
   <label>Mes<select id="fMes"></select></label>
   <label>Supervisor<select id="fSup"></select></label>
-  <label>Ver<select id="fVer"><option value="plan">Planilla por KPI</option><option value="vend">Por vendedor</option><option value="Pepsico">Empresa: Pepsico</option><option value="Peñaflor">Empresa: Peñaflor</option><option value="Gaona">Empresa: Gaona</option><option value="Georgalos">Empresa: Georgalos</option><option value="Objetivo de ventas">Objetivo de ventas</option></select></label>
+  <label>Ver<select id="fVer"><option value="plan">Planilla por KPI</option><option value="vend">Por vendedor</option><option value="Pepsico">Empresa: Pepsico</option><option value="Peñaflor">Empresa: Peñaflor</option><option value="Gaona">Empresa: Gaona</option><option value="Georgalos">Empresa: Georgalos</option><option value="P&amp;G">Empresa: P&amp;G</option><option value="Objetivo de ventas">Objetivo de ventas</option></select></label>
 </div>
 <div id="app"></div>
 </div>
@@ -63,7 +63,7 @@ const num = x => typeof x === 'number' ? Math.round(x).toLocaleString('es-AR') :
 const st = { mes: '', sup: 'Todos', ver: 'plan', open: {} };
 try { Object.assign(st, JSON.parse(localStorage.getItem('premiosUI') || '{}'), { open: {} }); } catch (e) {}
 const guardar = () => { try { localStorage.setItem('premiosUI', JSON.stringify({ mes: st.mes, sup: st.sup, ver: st.ver })); } catch (e) {} };
-const EMPS = ['Pepsico', 'Peñaflor', 'Gaona', 'Georgalos', 'Objetivo de ventas'];
+const EMPS = ['Pepsico', 'Peñaflor', 'Gaona', 'Georgalos', 'P&G', 'Objetivo de ventas'];
 
 function init() {
   if (!CFG || !CFG.meses) { $('app').innerHTML = '<div class="empty">Sin datos.</div>'; return; }
