@@ -212,7 +212,7 @@ const OBJ = (function(){
   /* Si vienen objetivos por vendedor (objV, del mes): cada vendedor lleva su objetivo y se reparte entre las marcas según el peso de cada marca en el total facturado por el equipo */
   const OV = CFG.objV || null, sOV = OV ? Object.values(OV).reduce((a, b) => a + b, 0) : 0;
   const posV = {}, posB = {}; for (const c in mes) for (const k in mes[c]) if (mes[c][k] > 0) { posV[c] = (posV[c] || 0) + mes[c][k]; posB[k] = (posB[k] || 0) + mes[c][k]; }
-  const w0 = !sOV ? wT : (c, k) => { const ov = OV[c] || 0; if (!ov) return 0; const sh = pos > 0 ? (posB[k] || 0) / pos : 0; return ov / sOV * sh; }; /* peso de cada marca sobre el total del equipo (pedido 3/11) */
+  const w0 = !sOV ? wT : (c, k) => { const ov = OV[c] || 0; if (!ov) return 0; const sh = CFG.objMix ? (CFG.objMix[k] || 0) : (pos > 0 ? (posB[k] || 0) / pos : 0); /* objMix: peso de la marca en el equipo (links de cada vendedor, 14/12) */ return ov / sOV * sh; }; /* peso de cada marca sobre el total del equipo (pedido 3/11) */
   /* P&G (New PGA) con su objetivo trimestral (CFG.objPG, objetivo del mes en pesos): reemplaza la parte de New PGA; el resto de las marcas queda igual */
   const SOk = CFG.shortOf || {}, kPG = S.provs.findIndex(p => SOk[String(p).trim().toUpperCase().replace(/\s+/g, ' ')] === 'New PGA'), OPG = CFG.objPG || null;
   const sOV2 = sOV && OPG && kPG >= 0 ? sOV - vend.reduce((a, v) => a + w0(String(v.cod), kPG) * sOV, 0) + vend.reduce((a, v) => a + (OPG[v.cod] || 0), 0) : sOV;
