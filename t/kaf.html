@@ -181,6 +181,12 @@ const CFG = /*CFG_START*/null/*CFG_END*/;
 const EMBED = /*EMBED_START*/null/*EMBED_END*/;
 const EMBED_OBJ = /*EMBEDOBJ_START*/null/*EMBEDOBJ_END*/;
 const S = EMBED || { provs: [], d: {} };
+function diaVis(k){ const c = ((CFG && CFG.cal) || {})[k]; if (c != null) return c; const w = new Date(k + 'T12:00:00Z').getUTCDay(); return w >= 1 && w <= 5 ? w : 0; } /* día de visita según el calendario de fin de año */
+function prevVis(d, k){ const v = diaVis(d) || new Date(d + 'T12:00:00Z').getUTCDay(); const r = []; for (let i = 1; i <= 42 && r.length < k; i++) { const x = new Date(Date.parse(d + 'T12:00:00Z') - i * 864e5).toISOString().slice(0, 10); if (diaVis(x) === v) r.push(x); } return r[k - 1] || new Date(Date.parse(d + 'T12:00:00Z') - 7 * k * 864e5).toISOString().slice(0, 10); } /* visita anterior del mismo día de ruta según el calendario (pedido 14/12) */
+const DVN = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'], DVS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+function visTag(d){ const v = diaVis(d), w = new Date(d + 'T12:00:00Z').getUTCDay(); return v > 0 && v !== w ? ' → ' + DVS[v] : ''; } /* "Lun → Mar" = ese día se visita la ruta del martes */
+function visChip(after, hoy){ const v = diaVis(hoy), w = new Date(hoy + 'T12:00:00Z').getUTCDay(); let el = document.getElementById('stVis'); if (v > 0 && v !== w) { if (!el) { el = document.createElement('span'); el.id = 'stVis'; el.className = 'chip warn'; after.after(el); } el.textContent = 'Hoy se visita la ruta del ' + DVN[v]; } else if (el) el.remove(); }
+
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmtM = n => '$' + Math.round(n || 0).toLocaleString('es-AR');
 const titleCase = s => String(s).toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
@@ -196,6 +202,7 @@ const save = () => { try { localStorage.setItem('kfac_ui', JSON.stringify(st)); 
 const fD = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : '—';
 document.getElementById('mesLabel').textContent = CFG.mes.label;
 document.getElementById('stData').textContent = 'Ventas hasta el ' + fD(S.maxF) + (S.cuando ? ' · actualizado ' + new Date(S.cuando).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+visChip(document.getElementById('stData'), new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }));
 const vend = CFG.vend.slice().sort((a, b) => a.cod - b.cod);
 /* Objetivo diario del equipo KAF: se reparte por marca y vendedor según el peso de cada uno en la facturación del mes hasta hoy */
 const OBJ = (function(){
@@ -229,8 +236,8 @@ function odiaView(A){
   let dia = st.odDia && H.includes(st.odDia) ? st.odDia : sig;
   const vs = A.vend.filter(v => st.odVen === 'todos' || !st.odVen || String(v.cod) === String(st.odVen));
   const rest = H.filter(d => d >= dia).length;
-  const menos = n => new Date(Date.parse(dia + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10), V1 = menos(7), V2 = menos(14), VIS = !!A.vis;
-  const fF = f => f.slice(8, 10) + '/' + f.slice(5, 7), DN = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], dn = f => DN[new Date(f + 'T12:00:00').getDay()];
+  const menos = n => n % 7 === 0 ? prevVis(dia, n / 7) : new Date(Date.parse(dia + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10), V1 = menos(7), V2 = menos(14), VIS = !!A.vis;
+  const fF = f => f.slice(8, 10) + '/' + f.slice(5, 7), DN = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], dn = f => DN[new Date(f + 'T12:00:00').getDay()] + visTag(f);
   const one = (cod, k, short) => {
     const om = A.objMes(cod, k) || 0; let antes = 0; for (const f of A.fechas) if (f < dia) antes += A.sale(cod, f, k) || 0;
     const auto = rest ? Math.max(0, om - antes) / rest : 0;
@@ -269,7 +276,7 @@ function planEvalK(cod){
   const SO = CFG.shortOf || {}, H = (CFG.habiles || []).filter(f => f.startsWith(ini.slice(0, 7))).sort(), hoy = S.hoy || fin;
   const lo = PLK.banda[0], hi = PLK.banda[1], D = S.d || {}, C = S.dc || S.d || {};
   const sale = (f, k) => ((D[f] || {})[cod] || {})[k] || 0, vis = (f, k) => ((C[f] || {})[cod] || {})[k] || 0;
-  const menos = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+  const menos = (d, n) => n % 7 === 0 ? prevVis(d, n / 7) : new Date(Date.parse(d + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
   const marcas = S.provs.map((p, k) => ({ k, short: SO[String(p).trim().toUpperCase().replace(/\s+/g, ' ')], om: OBJ.OD * OBJ.NH * OBJ.w(cod, k) })).filter(b => b.short && b.om > 0);
   const F = (CFG.objDia || {})[cod] || {}, dias = H.filter(d => d >= PLK.ini);
   const evalDia = d => { const rest = H.filter(x => x >= d).length, F1 = F[d] || {};
@@ -287,9 +294,9 @@ function planEvalK(cod){
   return { marcas, dias, det, pts, posibles, umbral, quedan, ok: posibles > 0 && pts >= umbral, alcanzable: pts + quedan >= umbral, nV: cnt('v'), nA: cnt('a'), nR: cnt('r'), nN: cnt('n'), jugadas: jug.length * marcas.length, evalDia, H, hoy };
 }
 function viewPlanK(){
-  const fF = f => f.slice(8, 10) + '/' + f.slice(5, 7), DNs = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], dn = f => DNs[new Date(f + 'T12:00:00').getDay()];
+  const fF = f => f.slice(8, 10) + '/' + f.slice(5, 7), DNs = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], dn = f => DNs[new Date(f + 'T12:00:00').getDay()] + visTag(f);
   const $f = n => '$' + Math.round(n || 0).toLocaleString('es-AR'), r1k = n => Math.round((n || 0) / 1000) * 1000;
-  const menos = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+  const menos = (d, n) => n % 7 === 0 ? prevVis(d, n / 7) : new Date(Date.parse(d + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
   const pctT = x => x == null || x === Infinity ? '—' : Math.round(x * 100) + '%';
   const motivoR = x => x.carg && x.nec > 0 && x.plan + 1 < x.nec;
   const SEM = { v: ['good', 'Realista'], a: ['warn', 'Ambicioso'], r: ['bad', 'Bajo'], n: ['na', 'No planificó'] };
