@@ -585,6 +585,7 @@ if (CFG.cierre) TABS.splice(1, 0, ['cierre', '¿Cómo cerré mi día?']);
 if (CFG.millas) { const it = TABS.findIndex(t => t[0] === 'tost'); TABS.splice(it >= 0 ? it : TABS.length, 0, ['millas', 'Millas Peñaflor']); }
 if (SINP) for (let i = TABS.length - 1; i >= 0; i--) if (['puntos','reglas','supervisor','ficha'].includes(TABS[i][0])) TABS.splice(i, 1);
 if (CFG.om && CFG.om.v && Object.keys(CFG.om.v).some(c => !SOLO || String(c) === String(SOLO))) TABS.splice(SOLO ? 1 : 0, 0, ['om', 'Objetivo de ventas']); /* tablero Objetivo de Ventas 2026 (25/11) */
+if (CFG.kafEmb) { const io = TABS.findIndex(t => t[0] === 'om'); TABS.splice(io >= 0 ? io + 1 : (SOLO ? 1 : 0), 0, ['kfac', 'Facturación por marca']); } /* pedido 14/12: Facturación KAF dentro de Peñaflor */
 /* Plan AS: al lado de ¿Cómo cerré mi día? (o segunda si no está) */
 if (PLANAS && PLANAS.v && Object.keys(PLANAS.v).some(c => !SOLO || String(c) === String(SOLO))) { const ic = TABS.findIndex(t => t[0] === 'cierre'); TABS.splice(ic >= 0 ? ic + 1 : Math.min(1, TABS.length), 0, ['planas', 'Plan AS ' + String(PLANAS.mes || '').split(' ')[0]]); }
 if (CFG.fresc && frescActivos(CFG.fresc).length && (!SOLO || CFG.fresc.vend.includes(String(SOLO)))) TABS.unshift(['fresc', 'Frescura ⏳']); /* frescura primero (7/12) */
@@ -1495,12 +1496,30 @@ function pgcView(){
 if (typeof viewPGQ === 'function') { const __vpq = viewPGQ; viewPGQ = function(){ const h = __vpq(); return (h || '') + pgcView(); }; }
 document.addEventListener('change', e => { if (e.target.id === 'pcV') { st.pcV = e.target.value; try { saveUI(); } catch (x) {} render(); } });
 
+/* ===== Facturación KAF dentro de Seguimiento Peñaflor (pedido 14/12): la misma pantalla del link "Facturación por marca", con sus datos (en los links de cada vendedor, solo lo suyo) ===== */
+let KFAC_TPL = null;
+function viewKfac(){
+  setTimeout(async () => {
+    const fr = document.getElementById('kfacFr'); if (!fr || !CFG.kafEmb || fr.dataset.ok) return; fr.dataset.ok = 1;
+    try {
+      if (!KFAC_TPL) { const r = await fetch(new URL('t/kaf.html', document.baseURI).href, { cache: 'no-cache' }); KFAC_TPL = await r.text(); }
+      let tpl = KFAC_TPL; const js = o => JSON.stringify(o).replace(/<\//g, '<\\/');
+      const put = (a, z, o) => { tpl = tpl.replace(new RegExp('/\\*' + a + '\\*/[\\s\\S]*?/\\*' + z + '\\*/'), () => '/*' + a + '*/' + js(o) + '/*' + z + '*/'); };
+      put('CFG_START', 'CFG_END', CFG.kafEmb.cfg); put('EMBED_START', 'EMBED_END', CFG.kafEmb.snap); put('EMBEDOBJ_START', 'EMBEDOBJ_END', null);
+      tpl = tpl.replace('</head>', '<style>header{display:none!important}</style></head>');
+      const fit = () => { try { const d = fr.contentDocument && fr.contentDocument.documentElement; if (d) fr.style.height = Math.max(600, d.scrollHeight + 16) + 'px'; } catch (e) {} };
+      fr.onload = () => { fit(); try { new ResizeObserver(fit).observe(fr.contentDocument.body); } catch (e) { setInterval(fit, 1500); } };
+      fr.srcdoc = tpl;
+    } catch (e) { fr.outerHTML = '<p class="note">No se pudo abrir la facturación por marca.</p>'; }
+  }, 0);
+  return '<iframe id="kfacFr" title="Facturación por marca" style="width:100%;min-height:600px;border:0;display:block"></iframe>';
+}
 function render(){
   R = computeP(CFG, SNAP);
   RPV = SNAP && SNAP.pv ? computeP(CFG, { ...SNAP, v: SNAP.pv.v || {}, pg: SNAP.pv.pg || SNAP.pg }) : null;
   if (CFG.ext) { R.sumV = CFG.ext.sumV; R.sumS = CFG.ext.sumS; R.vs.forEach(v => { v.prob = (R.sumV + R.sumS) ? v.cup / (R.sumV + R.sumS) : null; }); }
   renderHeader(); renderTabs();
-  const v = { fresc: viewFresc, cierres: viewCierres, om: viewOM, planas: viewPlanAS, cierre: viewCierre, resumen: viewResumen, puntos: viewPuntos, tost: viewTost, millas: viewMillas, geof: viewGeoF, gcob: gcobView, marcas: viewMarcas, batalla: viewBatalla, batallapg: viewBatallaPG, pgq: viewPGQ, pgqb: viewPGQB, inn: viewInn, gaona: viewGaona, gk: gkView, litros: viewLitros, esp: viewEsp, georgalos: viewGeorgalos, equipo: viewEquipo, supervisor: viewSupervisor, ficha: viewFicha, objetivos: viewObjetivos, reglas: viewReglas }[st.tab] || viewResumen;
+  const v = { kfac: viewKfac, fresc: viewFresc, cierres: viewCierres, om: viewOM, planas: viewPlanAS, cierre: viewCierre, resumen: viewResumen, puntos: viewPuntos, tost: viewTost, millas: viewMillas, geof: viewGeoF, gcob: gcobView, marcas: viewMarcas, batalla: viewBatalla, batallapg: viewBatallaPG, pgq: viewPGQ, pgqb: viewPGQB, inn: viewInn, gaona: viewGaona, gk: gkView, litros: viewLitros, esp: viewEsp, georgalos: viewGeorgalos, equipo: viewEquipo, supervisor: viewSupervisor, ficha: viewFicha, objetivos: viewObjetivos, reglas: viewReglas }[st.tab] || viewResumen;
   $('#view').innerHTML = v();
 }
 async function exportTable(id, name){
