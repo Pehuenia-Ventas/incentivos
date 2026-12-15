@@ -17,8 +17,8 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
   const m = document.getElementById('m');
   const fail = (t, s) => { m.innerHTML = '<div><b>' + t + '</b></div><small>' + (s || '') + '</small>'; };
   const h = location.hash.slice(1); const dot = h.indexOf('.');
-  if (dot < 1) return fail('Este link está incompleto.', 'Pedile a tu supervisor el link completo de tu tablero.');
-  const id = h.slice(0, dot), key = h.slice(dot + 1);
+  const id = dot < 0 ? h : h.slice(0, dot); let key = dot < 0 ? '' : h.slice(dot + 1);
+  if (!/^[0-9a-f]{16}$/.test(id)) return fail('Este link está incompleto.', 'Pedile a tu supervisor el link completo de tu tablero.');
   const b = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
   try {
     const r = await fetch('d/datos.json?t=' + Date.now(), { cache: 'no-store' });
@@ -26,7 +26,16 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
     let D = await r.json(); let e = D.p && D.p[id];
     for (const f of ['carril', 'pagos', 'sup']) { if (e) break; try { const r2 = await fetch('d/' + f + '.json?t=' + Date.now(), { cache: 'no-store' }); if (r2.ok) { const D2 = await r2.json(); if (D2.p && D2.p[id]) { D = D2; e = D2.p[id]; } } } catch (x) {} }
     if (!e) return fail('No encontramos este tablero.', 'Revisá que el link esté completo.');
-    const k = await crypto.subtle.importKey('raw', b(key), 'AES-GCM', false, ['decrypt']);
+    /* Generales con contraseña (15/12): la llave viene envuelta en D.pw[id] y se abre con la contraseña */
+    let kb = null;
+    if (D.pw && D.pw[id]) { const W = D.pw[id], KS = 'pw_' + id;
+      const abre = async c => { const bk = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(c).trim().toLowerCase()), 'PBKDF2', false, ['deriveKey']); const kek = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b(W.s), iterations: W.n }, bk, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(W.iv) }, kek, b(W.k))); };
+      let g = null; try { g = localStorage.getItem(KS); } catch (x) {} if (g) { try { kb = await abre(g); } catch (x) { try { localStorage.removeItem(KS); } catch (y) {} } }
+      if (!kb) kb = await new Promise(ok => { m.innerHTML = '<form id="pf" style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px;text-align:left"><b style="font-size:20px">Tablero general</b><label for="pc">Contraseña</label><input id="pc" type="password" autocomplete="current-password" required style="font:inherit;padding:10px 12px;border:1px solid #8885;border-radius:8px;background:transparent;color:inherit"><label style="display:flex;gap:8px;align-items:center;color:var(--muted)"><input type="checkbox" id="pr" checked>Recordar en este dispositivo</label><button style="font:inherit;font-weight:700;min-height:44px;border:0;border-radius:8px;background:var(--accent);color:#fff">Entrar</button><small id="pm"></small></form>';
+        const pc = document.getElementById('pc'); pc.focus();
+        document.getElementById('pf').addEventListener('submit', async ev => { ev.preventDefault(); document.getElementById('pm').textContent = 'Verificando…'; try { const r = await abre(pc.value); if (document.getElementById('pr').checked) { try { localStorage.setItem(KS, pc.value); } catch (x) {} } m.innerHTML = '<div class="sp"></div><div>Cargando el tablero…</div>'; ok(r); } catch (x) { document.getElementById('pm').textContent = 'Contraseña incorrecta.'; pc.select(); } }); });
+    } else { if (!key) return fail('Este link está incompleto.', 'Pedile a tu supervisor el link completo de tu tablero.'); kb = b(key); }
+    const k = await crypto.subtle.importKey('raw', kb, 'AES-GCM', false, ['decrypt']);
     const gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(e.iv) }, k, b(e.ct));
     const P = JSON.parse(new TextDecoder().decode(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
     const tr = await fetch('t/' + e.t + '.html?v=' + (D.tpl || ''), { cache: 'no-cache' }); let tpl = await tr.text();
