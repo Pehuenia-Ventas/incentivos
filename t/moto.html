@@ -697,6 +697,7 @@ if (SOLO && CFG.pep) TABS.unshift(['pepsico', 'Pepsico · Oportunidades']);
 if (CFG.fresc && frescActivos(CFG.fresc).length && (!SOLO || CFG.fresc.vend.includes(String(SOLO)))) TABS.unshift(['fresc', 'Frescura ⏳']); /* frescura primero (pedido 27/11) */
 if (SINM) { const ri = TABS.findIndex(x => x[0] === 'reglas'); if (ri >= 0) TABS.splice(ri, 1); if (st.tab === 'reglas') st.tab = SOLO ? 'ficha' : 'resumen'; }
 if (SOLO) { try { if (CFG.pep && !localStorage.getItem('im_pep1')) { st.tab = 'pepsico'; localStorage.setItem('im_pep1', '1'); } } catch (e) {} if (!TABS.some(x => x[0] === st.tab)) st.tab = CFG.pep ? 'pepsico' : 'ficha'; st.ven = SOLO; st.bVen = String(SOLO); st.sup = 'todos'; if (TABS.some(x => x[0] === 'fresc')) st.tab = 'fresc'; }
+if (CFG.supFijo) st.sup = CFG.supFijo; /* link de supervisor (15/12): solo su equipo */
 function renderTabs(){
   $('#tabs').innerHTML = TABS.map(([k,l]) => `<button class="tab" role="tab" type="button" id="tab-${k}" aria-selected="${st.tab===k}" data-tab="${k}">${l}</button>`).join('');
 }
@@ -714,7 +715,7 @@ function renderHeader(){
     if (ini) { const H = []; for (let t = Date.parse(ini + 'T12:00:00Z'); t <= Date.parse(hoyOD + 'T12:00:00Z'); t += 864e5) { const dd = new Date(t), w = dd.getUTCDay(), k = dd.toISOString().slice(0, 10); if (diaVis(k) > 0 && (k < hoyOD || F[k])) H.push(k); }
       const ok = H.filter(d => F[d]).length, p = H.length ? ok / H.length : 0; let el = document.getElementById('stOD'); if (!el) { el = document.createElement('span'); el.id = 'stOD'; $('#stDias').after(el); }
       el.className = 'chip ' + (p >= 0.9 ? 'good' : p >= 0.7 ? 'warn' : 'bad'); el.textContent = 'Objetivos diarios de ' + CFG.mes.label.split(' ')[0] + ': ' + ok + ' de ' + H.length + ' días · ' + Math.round(p * 100) + '%'; el.title = 'Días de lunes a viernes de ' + CFG.mes.label + ' (feriados incluidos) en los que cargaste tu objetivo del día. Hoy cuenta cuando lo cargás.'; } }
-  $('#fSup').innerHTML = '<option value="todos">Todos</option>' + SUPS.map(s => `<option value="${esc(s)}" ${st.sup===s?'selected':''}>${esc(supName(s))}</option>`).join('');
+  $('#fSup').innerHTML = (CFG.supFijo ? '' : '<option value="todos">Todos</option>') + SUPS.map(s => `<option value="${esc(s)}" ${st.sup===s?'selected':''}>${esc(supName(s))}</option>`).join('');
   $('#filters').hidden = SOLO || ['cierres','fresc','cierre','ficha','reglas','supervisores','objetivos','batalla','gaona','litros','p10','esp','inn','pgq','pgqb'].includes(st.tab);
   ['#stData','#stDias','#stObj'].forEach(s => { const el = $(s); if (el) el.hidden = st.tab === 'pepsico'; });
   if (SOLO) { const v = CFG.vend[0]; $('#soloName').textContent = ' · ' + titleCase(v.nom); $('#stObj').disabled = true; $('#stObj').style.cursor = 'default'; }
