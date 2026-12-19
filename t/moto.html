@@ -694,6 +694,7 @@ if (CFG.om && CFG.om.v && Object.keys(CFG.om.v).some(c => !SOLO || String(c) ===
 if (CFG.millas) { const it = TABS.findIndex(t => t[0] === 'tost'); TABS.splice(it >= 0 ? it : TABS.length, 0, ['millas', 'Millas Peñaflor']); }
 if (CFG.cierres && CFG.cierres.meses && CFG.cierres.meses.length) { const ir = TABS.findIndex(t => t[0] === 'reglas'); TABS.splice(ir >= 0 ? ir : TABS.length, 0, ['cierres', 'Cierres']); } /* cierres de los meses (1/12) */
 if (SOLO && CFG.pep) TABS.unshift(['pepsico', 'Pepsico · Oportunidades']);
+if (!SOLO && CFG.pepEq) { const ir = TABS.findIndex(t => t[0] === 'resumen'); TABS.splice(ir >= 0 ? ir + 1 : 0, 0, ['pepeq', 'Pepsico · Avance kilos']); } /* 19/12 */
 if (CFG.fresc && frescActivos(CFG.fresc).length && (!SOLO || CFG.fresc.vend.includes(String(SOLO)))) TABS.unshift(['fresc', 'Frescura ⏳']); /* frescura primero (pedido 27/11) */
 if (SINM) { const ri = TABS.findIndex(x => x[0] === 'reglas'); if (ri >= 0) TABS.splice(ri, 1); if (st.tab === 'reglas') st.tab = SOLO ? 'ficha' : 'resumen'; }
 if (SOLO) { try { if (CFG.pep && !localStorage.getItem('im_pep1')) { st.tab = 'pepsico'; localStorage.setItem('im_pep1', '1'); } } catch (e) {} if (!TABS.some(x => x[0] === st.tab)) st.tab = CFG.pep ? 'pepsico' : 'ficha'; st.ven = SOLO; st.bVen = String(SOLO); st.sup = 'todos'; if (TABS.some(x => x[0] === 'fresc')) st.tab = 'fresc'; }
@@ -1588,6 +1589,25 @@ async function pexportar(){
 }
 const PCOLS_BASE = [['Cliente', r => r.c], ['Razón social', r => r.n], ['Dirección', r => r.d], ['Taxonomía', r => r.t], ['Sub ramo', r => r.s], ['Día de visita', r => pdias(r.dm)]];
 
+/* ===================== Pepsico · avance de kilos del equipo (pedido 19/12) =====================
+   Generales y links de supervisor: kilos del mes de cada vendedor contra el objetivo (Platino + Gold y Silver + Bronze), del tablero Seguimiento Pepsico. */
+function viewPepEq(){
+  const E = CFG.pepEq || {}, vs = vendFiltered().filter(v => E[v.cod] && E[v.cod].av);
+  if (!vs.length) return '<div class="empty"><div><h3>Todavía no hay avance de kilos de Pepsico</h3></div></div>';
+  const d = E[vs[0].cod].av.dias || {}, quedan = Math.max(0, (d.diasHabiles || 0) - (d.diasTrabajados || 0)), pdm = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : '';
+  const tot = av => { let o = 0, a = 0, t = 0, p = 0; for (const g of (av.g || [])) { o += g[2] || 0; a += g[3] || 0; t += g[4] || 0; p += g[6] || 0; } return { o, a, t, p }; };
+  const rows = vs.map(v => ({ v, ...tot(E[v.cod].av) })), S = L => ({ o: L.reduce((x, r) => x + r.o, 0), a: L.reduce((x, r) => x + r.a, 0), t: L.reduce((x, r) => x + r.t, 0), p: L.reduce((x, r) => x + r.p, 0) });
+  const cel = x => `<span class="cell ${x >= 1 ? 'good' : x >= 0.85 ? 'warn' : 'bad'}">${Math.round(x * 100)}%</span>`, nec = r => quedan ? Math.max(0, r.o - r.a) / quedan : 0;
+  const fila = (lab, r, cls) => `<tr${cls ? ' class="' + cls + '"' : ''}><td class="l sticky1${cls ? '' : ' name'}">${lab}</td><td>${fmtN(r.o)}</td><td>${fmtN(r.a)}</td><td>${r.o ? cel(r.a / r.o) : '—'}</td><td>${fmtN(r.t)}</td><td>${r.o ? cel(r.t / r.o) : '—'}</td><td>${fmtN(r.p)}</td><td>${fmtN(nec(r))}</td></tr>`;
+  const sups = [...new Set(rows.map(r => r.v.sup))]; let body = '';
+  for (const s of sups) { const L = rows.filter(r => r.v.sup === s).sort((a, b) => (b.o ? b.t / b.o : 0) - (a.o ? a.t / a.o : 0)); if (sups.length > 1) body += fila('<b>' + esc(supName(s)) + '</b>', S(L), 'sub'); for (const r of L) body += fila(r.v.cod + ' · ' + esc(titleCase(r.v.nom)), r); }
+  const T = S(rows); body += fila('<b>Total</b>', T, 'sub');
+  let h = `<div class="section"><div class="panel-h"><h3>Pepsico · avance de kilos del mes</h3><span style="flex:1"></span>${exportBtn('tPepEq', 'pepsico_kilos')}</div>`;
+  h += `<p class="note" style="margin-top:0">Kilos del tablero Seguimiento Pepsico (Platino + Gold y Silver + Bronze), al corte del ${pdm(d.corte)}: ${d.diasTrabajados || 0} días trabajados de ${d.diasHabiles || 0}. Tendencia = acumulado ÷ días trabajados × días hábiles. Necesita por día = lo que falta ÷ ${quedan} días hábiles que quedan.</p>`;
+  h += `<div class="kpis"><div class="kpi"><span class="eyebrow">Objetivo del mes</span><span class="v">${fmtN(T.o)} kg</span><span class="s">${rows.length} vendedores</span></div><div class="kpi"><span class="eyebrow">Venta acumulada</span><span class="v">${fmtN(T.a)} kg</span><span class="s">${T.o ? Math.round(100 * T.a / T.o) : 0}% del objetivo · faltan ${fmtN(Math.max(0, T.o - T.a))} kg</span></div><div class="kpi"><span class="eyebrow">Tendencia a fin de mes</span><span class="v">${fmtN(T.t)} kg</span><span class="s">${T.o ? cel(T.t / T.o) : '—'} del objetivo</span></div><div class="kpi"><span class="eyebrow">Por día</span><span class="v">${fmtN(T.p)} kg</span><span class="s">promedio · necesita ${fmtN(nec(T))} kg por día</span></div></div>`;
+  h += `<div class="tw"><table id="tPepEq"><thead><tr><th class="l sticky1">Vendedor</th><th>Objetivo kg</th><th>Acumulado kg</th><th>Avance</th><th>Tendencia kg</th><th>Tendencia</th><th>Promedio por día</th><th>Necesita por día</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+  return h;
+}
 function viewPepsico(){
   if (!PEP) return `<div class="empty"><div><h3>${PEP_LOADED ? 'Todavía no hay datos de Pepsico' : '<span class="spinner"></span> Cargando datos de Pepsico…'}</h3><p>${PEP_LOADED ? 'Los datos se cargan con cada actualización del tablero.' : ''}</p></div></div>`;
   const P0 = PEP, K = P0.kpi, sub = st.pSub || 'avance';
@@ -2210,7 +2230,7 @@ function render(){
   RPV = SNAP && SNAP.pv ? compute(CFG, { ...SNAP, real: SNAP.pv.real || {}, cob: SNAP.pv.cob || {} }) : null;
   if (CFG.ext) { R.sumV = CFG.ext.sumV; R.sumS = CFG.ext.sumS; R.vs.forEach(v => { v.prob = R.sumV ? v.total / R.sumV : null; }); }
   renderHeader(); renderTabs();
-  const v = { cierres: viewCierres, fresc: viewFresc, om: viewOM, pepsico: viewPepsico, cierre: viewCierre, resumen: viewResumen, cupones: viewCupones, marcas: viewMarcas, odia: viewOdia, plan: viewPlan, tost: viewTost, millas: viewMillas, cobertura: viewCobertura, batalla: viewBatalla, pgq: viewPGQ, pgqb: viewPGQB, gaona: viewGaona, litros: viewLitros, p10: viewP10, esp: viewEsp, inn: viewInn, analisis: viewAnalisis, supervisores: viewSupervisores, ficha: viewFicha, objetivos: viewObjetivos, reglas: viewReglas }[st.tab] || viewResumen;
+  const v = { cierres: viewCierres, fresc: viewFresc, om: viewOM, pepsico: viewPepsico, pepeq: viewPepEq, cierre: viewCierre, resumen: viewResumen, cupones: viewCupones, marcas: viewMarcas, odia: viewOdia, plan: viewPlan, tost: viewTost, millas: viewMillas, cobertura: viewCobertura, batalla: viewBatalla, pgq: viewPGQ, pgqb: viewPGQB, gaona: viewGaona, litros: viewLitros, p10: viewP10, esp: viewEsp, inn: viewInn, analisis: viewAnalisis, supervisores: viewSupervisores, ficha: viewFicha, objetivos: viewObjetivos, reglas: viewReglas }[st.tab] || viewResumen;
   $('#view').innerHTML = v();
   if (st.tab === 'reglas' && SNAP && SNAP.por) showWho(SNAP.por);
 }
