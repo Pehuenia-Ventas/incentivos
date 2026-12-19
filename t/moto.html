@@ -1095,10 +1095,28 @@ function odGenHtml(vs){
     `</tbody><tfoot><tr><td class="l sticky1">Total</td><td>${$f(S('o'))}</td><td>${$f(S('antes'))}</td><td>${$f(S('obj'))}</td><td>${pas || enCurso ? $f(S('venta')) : '—'}</td><td>${pas || enCurso ? pc(S('venta'), S('obj')) : '—'}</td><td>${dif(S('venta'), S('obj'))}</td><td>${pc(S('mes'), S('o'))}</td></tr></tfoot></table></div>`;
   return h + '</div>';
 }
+/* ===================== Clientes nuevos del día por marca (pedido 19/12) =====================
+   Clientes que ese día compraron la marca y no tenían venta de esa marca en el mes hasta ese día (fecha de carga).
+   Pepsico: cuenta el día en que llega a 3 unidades netas en el mes (venta menos cambios y rechazos). */
+function nuevosHtml(vs){
+  const N = (SNAP && SNAP.nuevos) || {}; if (!Object.keys(N).length) return '';
+  const H = (CFG.habiles || []).slice().sort(); if (!H.length) return '';
+  const hoy = (SNAP && SNAP.hoy) || HOYAR, sig = H.find(d => d >= hoy) || H[H.length - 1], dia = st.odDia && H.includes(st.odDia) ? st.odDia : sig;
+  const B = ['Pepsico', 'Peñaflor', 'Georgalos', 'New P&G'], fF = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+  const rows = vs.map(v => { const D = N[v.cod] || {}, d = D[dia] || [0, 0, 0, 0], m = [0, 0, 0, 0]; for (const k in D) D[k].forEach((x, i) => m[i] += x); return { v, d, m }; });
+  const S = k => B.map((_, i) => rows.reduce((a, r) => a + r[k][i], 0)), Td = S('d'), Tm = S('m');
+  let h = `<div class="section"><div class="panel-h"><h3>Clientes nuevos del ${fF(dia)} por marca</h3></div>`;
+  h += `<p class="note" style="margin-top:0">Clientes que compraron la marca ese día y no tenían venta de esa marca en el mes hasta ese día. Pepsico cuenta el día en que el cliente llega a 3 unidades netas en el mes (compra menos cambios y rechazos). El día se elige en el selector de abajo.</p>`;
+  h += `<div class="kpis">${B.map((b, i) => `<div class="kpi"><span class="eyebrow">${b}</span><span class="v">${Td[i]}</span><span class="s">nuevos el ${fF(dia)} · ${Tm[i]} en el mes</span></div>`).join('')}</div>`;
+  if (rows.length > 1) h += `<div class="tw"><table id="tNuevos"><thead><tr><th class="l sticky1">Vendedor</th>${B.map(b => `<th>${b}</th>`).join('')}<th>Total del día</th><th>Total del mes</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td class="l sticky1 name">${r.v.cod} · ${esc(titleCase(r.v.nom))}</td>${r.d.map(x => `<td>${x || '<span class="muted">—</span>'}</td>`).join('')}<td class="tot">${r.d.reduce((a, x) => a + x, 0)}</td><td>${r.m.reduce((a, x) => a + x, 0)}</td></tr>`).join('') +
+    `</tbody><tfoot><tr><td class="l sticky1">Total</td>${Td.map(x => `<td>${x}</td>`).join('')}<td>${Td.reduce((a, x) => a + x, 0)}</td><td>${Tm.reduce((a, x) => a + x, 0)}</td></tr></tfoot></table></div>`;
+  return h + '</div>';
+}
 function viewOdia(){
   const vs = vendFiltered(), fs = new Set(); const DVB = (SNAP && SNAP.dailyVB) || {}; for (const c in DVB) for (const f in DVB[c]) fs.add(f);
   const cOD = SOLO ? '' : cargaODHtml({ objDia: CFG.objDia, habiles: CFG.habiles, vend: R.vs.filter(v => vs.some(x => x.cod === v.cod)).map(v => ({ cod: v.cod, nom: v.nom, grp: supName(v.sup) })) });
-  return emptyBanner() + cOD + odGenHtml(vs) + odiaView({ brands: CFG.brands.map((b, i) => ({ k: i, name: b.short, short: b.short })), vend: vs.map(v => ({ cod: v.cod, nom: v.nom })), objMes: (cod, i) => { const v = vs.find(x => x.cod === cod); return v ? v.obj[i] || 0 : 0; }, sale: (cod, f, i) => ((DVB[cod] || {})[f] || [])[i] || 0, vis: (cod, f, i) => ((((SNAP && SNAP.cvb) || {})[cod] || {})[f] || [])[i] || 0, visNota: 'según la fecha de carga del pedido (lo cargado ese día, ya facturado)', fechas: [...fs].sort(), habiles: CFG.habiles || [], hoy: (SNAP && SNAP.hoy) || HOYAR, form: CFG.objDia || {}, formUrl: CFG.odUrl || '', st, esc, tc: titleCase });
+  return emptyBanner() + cOD + odGenHtml(vs) + nuevosHtml(vs) + odiaView({ brands: CFG.brands.map((b, i) => ({ k: i, name: b.short, short: b.short })), vend: vs.map(v => ({ cod: v.cod, nom: v.nom })), objMes: (cod, i) => { const v = vs.find(x => x.cod === cod); return v ? v.obj[i] || 0 : 0; }, sale: (cod, f, i) => ((DVB[cod] || {})[f] || [])[i] || 0, vis: (cod, f, i) => ((((SNAP && SNAP.cvb) || {})[cod] || {})[f] || [])[i] || 0, visNota: 'según la fecha de carga del pedido (lo cargado ese día, ya facturado)', fechas: [...fs].sort(), habiles: CFG.habiles || [], hoy: (SNAP && SNAP.hoy) || HOYAR, form: CFG.objDia || {}, formUrl: CFG.odUrl || '', st, esc, tc: titleCase });
 }
 document.addEventListener('change', e => { if (e.target.id === 'odDia') { st.odDia = e.target.value; saveUI(); render(); } else if (e.target.id === 'odVen') { st.odVen = e.target.value; saveUI(); render(); } });
 /* ===================== ¿Planifiqué bien? =====================
@@ -1713,7 +1731,7 @@ function pAvance(P0){
     const hoyP = pHoy(); let kgHoy = 0; if (G) for (const c in G.cli) { const x = G.cli[c][hoyP]; if (x) kgHoy += x[gi]; }
     const plan = g[10] || 0, vivo = CFG.vivo && CFG.vivo.dia === hoyP;
     h += `<h3 style="margin:${gi ? 18 : 4}px 0 8px;font-size:16px">${PG[gi][0]}</h3><div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
-      ${plan || vivo ? pkpi('Hoy · cargado vs planificado (kg)', Math.round(kgHoy), plan || null, (plan ? (kgHoy >= plan ? '<b style="color:var(--good)">Planificado cumplido</b>' : 'faltan <b>' + fmtN(plan - kgHoy) + ' kg</b>') + ' · ' : 'sin planificado cargado · ') + (vivo ? 'pedidos hasta las ' + CFG.vivo.hasta.slice(11, 16) : 'sin pedidos de hoy todavía')) : ''}
+      ${plan || vivo ? pkpi('Hoy · cargado vs planificado (kg)', Math.round(kgHoy), plan || null, (plan ? (kgHoy >= plan ? '<b style="color:var(--good)">Planificado cumplido</b>' : 'faltan <b>' + fmtN(plan - kgHoy) + ' kg</b>') + ' · ' : 'sin planificado cargado · ') + (vivo ? 'pedidos hasta las ' + CFG.vivo.hasta.slice(11, 16) : kgHoy > 0 ? 'pedidos cargados hasta la última actualización' : 'sin pedidos de hoy todavía')) : ''}
       ${pkpi('Venta acumulada (kg)', g[3], g[2], 'faltan <b>' + fmtN(Math.max(g[2] - g[3], 0)) + ' kg</b> · ' + Math.round(pa * 100) + '% del objetivo')}
       <div class="kpi"><span class="eyebrow">Tendencia a fin de mes</span><span class="v" style="font-size:28px">${fmtN(g[4])} <span class="muted" style="font-size:16px">kg</span></span><span class="s"><span class="chip ${pt >= 1 ? 'good' : pt >= .85 ? 'warn' : 'bad'}">${Math.round(pt * 100)}%</span> del objetivo</span>${pbar(g[4], g[2])}</div>
       <div class="kpi"><span class="eyebrow">Por día</span><span class="v" style="font-size:28px">${fmtN(g[6])} <span class="muted" style="font-size:16px">kg</span></span><span class="s">promedio · necesitás <b>${fmtN(nec)} kg</b> por día en los ${quedan} días hábiles que quedan</span></div>
