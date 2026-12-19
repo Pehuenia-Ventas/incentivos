@@ -695,6 +695,7 @@ if (CFG.millas) { const it = TABS.findIndex(t => t[0] === 'tost'); TABS.splice(i
 if (CFG.cierres && CFG.cierres.meses && CFG.cierres.meses.length) { const ir = TABS.findIndex(t => t[0] === 'reglas'); TABS.splice(ir >= 0 ? ir : TABS.length, 0, ['cierres', 'Cierres']); } /* cierres de los meses (1/12) */
 if (SOLO && CFG.pep) TABS.unshift(['pepsico', 'Pepsico · Oportunidades']);
 if (!SOLO && CFG.pepEq) { const ir = TABS.findIndex(t => t[0] === 'resumen'); TABS.splice(ir >= 0 ? ir + 1 : 0, 0, ['pepeq', 'Pepsico · Avance kilos']); } /* 19/12 */
+if (CFG.opor) { const ir = TABS.findIndex(t => t[0] === 'resumen'); TABS.splice(SOLO ? Math.min(1, TABS.length) : (ir >= 0 ? ir + 1 : 0), 0, ['opor', 'Oportunidades']); } /* OPOR 19/12 */
 if (CFG.fresc && frescActivos(CFG.fresc).length && (!SOLO || CFG.fresc.vend.includes(String(SOLO)))) TABS.unshift(['fresc', 'Frescura ⏳']); /* frescura primero (pedido 27/11) */
 if (SINM) { const ri = TABS.findIndex(x => x[0] === 'reglas'); if (ri >= 0) TABS.splice(ri, 1); if (st.tab === 'reglas') st.tab = SOLO ? 'ficha' : 'resumen'; }
 if (SOLO) { try { if (CFG.pep && !localStorage.getItem('im_pep1')) { st.tab = 'pepsico'; localStorage.setItem('im_pep1', '1'); } } catch (e) {} if (!TABS.some(x => x[0] === st.tab)) st.tab = CFG.pep ? 'pepsico' : 'ficha'; st.ven = SOLO; st.bVen = String(SOLO); st.sup = 'todos'; if (TABS.some(x => x[0] === 'fresc')) st.tab = 'fresc'; }
@@ -2243,12 +2244,73 @@ function viewAnalisis(){
 }
 document.addEventListener('click', e => { const r = e.target.closest('[data-anven]'); if (r) { st.anVen = r.dataset.anven; saveUI(); render(); } });
 
+/* ===== Oportunidades (pedido 19/12): objetivo, CCC, coberturas y volumen en un resumen con tarjetas y la lista de clientes a trabajar. ===== */
+function viewOpor(){
+  const O = CFG.opor; if (!O || !O.v) return '<div class="panel">Sin datos de oportunidades.</div>';
+  const cods = CFG.vend.map(v => String(v.cod)).filter(c => O.v[c] && (!SOLO || c === String(SOLO)));
+  if (!cods.length) return '<div class="panel">Sin datos de oportunidades.</div>';
+  const sel = SOLO ? cods[0] : (cods.includes(String(st.opV)) ? String(st.opV) : 'todos'), use = sel === 'todos' ? cods : [sel];
+  const vn = c => { const v = CFG.vend.find(x => String(x.cod) === String(c)); return v ? titleCase(v.nom) : 'Vendedor ' + c; };
+  const G = O.G, MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'], mA = MES[+O.ant.slice(5, 7) - 1], mC = MES[+O.mes.slice(5, 7) - 1], dC = +O.corte.slice(8, 10);
+  const fm = (g, x) => g === 0 ? (Math.round((x || 0) * 10) / 10).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' kg' : '$ ' + Math.round(x || 0).toLocaleString('es-AR'), n0 = x => Math.round(x || 0).toLocaleString('es-AR');
+  const ad = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), DN = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'], DL = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+  const vd = d => { if ((O.cal || {})[d] != null) return O.cal[d]; const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w >= 1 && w <= 5 ? w : 0; };
+  const prox = dia => { if (!dia) return null; for (let i = 1; i <= 21; i++) { const d = ad(hoy, i); if (vd(d) === dia) return d; } return null; };
+  let man = null; for (let i = 1; i <= 10 && !man; i++) { const d = ad(hoy, i); if (vd(d)) man = d; }
+  const hab = (O.hab || []).filter(d => d > hoy).length, quedan = Math.max(1, hab);
+  const fd = d => d ? DN[new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + d.slice(8, 10) + '/' + d.slice(5, 7) : '—';
+  /* filas */
+  const rows = [];
+  for (const c of use) for (const k in O.v[c]) { const [ult, gs, dia, pg, gl] = O.v[c][k];
+    gs.forEach((e, g) => { const [n, nh, d] = e, thr = g === 0 ? 1 : 1000;
+      if (n >= thr && d <= 0) rows.push({ c, k, dia, ult, g, t: 'sin', n, nh, d, rec: n });
+      else if (d > 0 && nh >= thr && d < 0.7 * nh) rows.push({ c, k, dia, ult, g, t: 'menos', n, nh, d, rec: Math.max(n - d, nh - d) }); });
+    if (pg && pg.length) rows.push({ c, k, dia, ult, g: 1, t: 'falta', n: gs[1][0], nh: gs[1][1], d: gs[1][2], rec: 0, fal: pg.map(i => (O.penBr || [])[i]).filter(Boolean) });
+    if (gl && gl.length) rows.push({ c, k, dia, ult, g: 4, t: 'falta', n: gs[4][0], nh: gs[4][1], d: gs[4][2], rec: 0, fal: gl.map(i => (O.geoLin || [])[i]).filter(Boolean) }); }
+  const TL = { sin: 'Sin compra este mes', menos: 'Compra menos', falta: 'Le falta' }, TC = { sin: 'bad', menos: 'warn', falta: 'good' };
+  /* tarjetas por marca */
+  const cards = G.map((nm, g) => { let o = 0, a = 0; for (const c of use) { const x = ((O.ob || {})[c] || [])[g]; if (x) { o += x[0]; a += x[1]; } }
+    const R = rows.filter(r => r.g === g), sin = R.filter(r => r.t === 'sin'), men = R.filter(r => r.t === 'menos'), fal = R.filter(r => r.t === 'falta');
+    const top = R.filter(r => r.rec > 0).sort((x, y) => y.rec - x.rec).slice(0, 10).reduce((s, r) => s + r.rec, 0);
+    return { g, nm, o, a, falta: Math.max(0, o - a), sin: sin.length, men: men.length, fal: fal.length, pot: R.reduce((s, r) => s + r.rec, 0), top }; }).filter(x => x.o > 0 || x.sin || x.men || x.fal);
+  const gm = st.opG == null || st.opG === '' ? '' : String(st.opG), tf = st.opT || '', df = st.opD || '';
+  let h = `<style>.opc{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:12px 0}.opk{background:var(--surface);border:1px solid var(--line);border-top:5px solid var(--accent);border-radius:var(--r);padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:6px;text-align:left;font:inherit;color:inherit;min-width:0}.opk[aria-pressed="true"]{outline:2px solid var(--accent)}.opk .big{font-size:34px;font-weight:800;line-height:1.05}.opk .bar{height:8px;border-radius:5px;background:var(--line);overflow:hidden}.opk .bar i{display:block;height:100%;background:var(--accent)}.opk ul{margin:2px 0 0;padding-left:18px;font-size:13px}.opk.ok{border-top-color:var(--good)}.opk.ok .bar i{background:var(--good)}</style>`;
+  h += howto('Cómo se lee', [
+    'Cada tarjeta es una marca: arriba, <b>cuánto falta para el objetivo del mes</b> y cuánto hay que vender por día (' + hab + ' días hábiles desde hoy). Pepsico en kilos; el resto en pesos con impuestos.',
+    '<b>Sin compra este mes</b>: compró la marca en ' + mA + ' y en ' + mC + ' todavía no (el CCC a recuperar).',
+    '<b>Compra menos</b>: ya compró, pero lleva menos del 70% de lo que había comprado en ' + mA + ' a la misma altura del mes (hasta el día ' + dC + ').',
+    '<b>Le falta</b>: compra la marca pero no todas las marcas de Peñaflor o líneas de Georgalos del objetivo.',
+    '<b>A recuperar</b> = lo que compró en ' + mA + ' menos lo que lleva en ' + mC + '. Tocá una tarjeta o usá los filtros; "Mañana" muestra solo los clientes de la próxima visita.']);
+  if (!SOLO) h += `<div class="filters" style="margin-bottom:6px"><label for="opV">Vendedor <select id="opV"><option value="todos">Todos</option>${cods.map(c => `<option value="${c}" ${c === sel ? 'selected' : ''}>${c} · ${esc(vn(c))}</option>`).join('')}</select></label></div>`;
+  h += '<div class="opc">' + cards.map(x => { const p = x.o > 0 ? Math.min(1, x.a / x.o) : 0, ok = x.o > 0 && x.falta <= 0;
+    return `<button type="button" class="opk ${ok ? 'ok' : ''}" data-opg="${x.g}" aria-pressed="${gm === String(x.g)}"><span class="eyebrow">${esc(x.nm)}</span>` +
+      (x.o > 0 ? `<span class="big">${ok ? '✓ cumplido' : fm(x.g, x.falta)}</span><span class="muted" style="font-size:13px">${ok ? 'lleva ' + fm(x.g, x.a) + ' de ' + fm(x.g, x.o) : 'faltan para el objetivo · <b>' + fm(x.g, x.falta / quedan) + ' por día</b> · lleva ' + fm(x.g, x.a) + ' de ' + fm(x.g, x.o)}</span><span class="bar"><i style="width:${Math.round(p * 100)}%"></i></span>`
+        : `<span class="big">${n0(x.sin + x.men + x.fal)}</span><span class="muted" style="font-size:13px">clientes con oportunidad (sin objetivo cargado)</span>`) +
+      `<ul>${x.sin ? `<li><b>${n0(x.sin)}</b> sin compra este mes</li>` : ''}${x.men ? `<li><b>${n0(x.men)}</b> compran menos que en ${mA}</li>` : ''}${x.fal ? `<li><b>${n0(x.fal)}</b> les falta ${x.g === 1 ? 'alguna marca' : x.g === 4 ? 'alguna línea' : 'algo'}</li>` : ''}</ul>` +
+      (x.top > 0 ? `<span style="font-size:13px">Recuperando los 10 primeros: <b>+${fm(x.g, x.top)}</b></span>` : '') + `</button>`; }).join('') + '</div>';
+  /* filtros de la lista */
+  h += `<div class="filters" style="margin-bottom:10px"><label for="opG">Marca <select id="opG"><option value="">Todas</option>${cards.map(x => `<option value="${x.g}" ${gm === String(x.g) ? 'selected' : ''}>${esc(x.nm)}</option>`).join('')}</select></label>
+    <label for="opT">Oportunidad <select id="opT"><option value="">Todas</option>${['sin','menos','falta'].map(t => `<option value="${t}" ${tf === t ? 'selected' : ''}>${TL[t]}</option>`).join('')}</select></label>
+    <label for="opD">Visita <select id="opD"><option value="">Todas</option>${man ? `<option value="m" ${df === 'm' ? 'selected' : ''}>Mañana · ${fd(man)}</option>` : ''}${[1,2,3,4,5].map(i => `<option value="${i}" ${df === String(i) ? 'selected' : ''}>${DL[i]}</option>`).join('')}</select></label></div>`;
+  const dm = man ? vd(man) : -1;
+  let L = rows.filter(r => (gm === '' || String(r.g) === gm) && (!tf || r.t === tf) && (!df || (df === 'm' ? r.dia === dm : String(r.dia) === df)));
+  L.sort((x, y) => gm === '' ? (x.g - y.g || y.rec - x.rec || (y.fal || []).length - (x.fal || []).length) : (y.rec - x.rec || (y.fal || []).length - (x.fal || []).length));
+  const MAX = 400, tot = L.length; L = L.slice(0, MAX);
+  const recT = {}; L.forEach(r => recT[r.g] = (recT[r.g] || 0) + r.rec);
+  h += `<div class="muted" style="margin:0 0 6px">${n0(tot)} oportunidades${tot > MAX ? ' (se muestran las primeras ' + MAX + ')' : ''}${Object.keys(recT).filter(g => recT[g] > 0).map(g => ' · ' + esc(G[g]) + ': ' + fm(+g, recT[g]) + ' a recuperar').join('')}</div>`;
+  h += `<div class="section"><div class="panel-h"><h3>Clientes a trabajar</h3><span style="flex:1"></span>${exportBtn('tOpor', 'oportunidades_' + O.corte)}</div><div class="tw"><table id="tOpor"><thead><tr>${sel === 'todos' ? '<th class="l">Vend.</th>' : ''}<th class="l sticky1">Cliente</th><th class="l">Próxima visita</th><th class="l">Marca</th><th class="l">Oportunidad</th><th>${esc(mA)} completo</th><th>${esc(mA)} al ${dC}</th><th>${esc(mC)}</th><th>A recuperar</th><th>Última compra</th></tr></thead><tbody>` +
+    L.map(r => `<tr>${sel === 'todos' ? `<td class="l">${r.c}</td>` : ''}<td class="l sticky1 name">${esc(r.k)} · ${esc(titleCase((O.nom || {})[r.k] || ''))}</td><td class="l">${r.dia ? fd(prox(r.dia)) : '—'}</td><td class="l">${esc(G[r.g])}</td><td class="l"><span class="cell ${TC[r.t]}">${TL[r.t]}</span>${r.fal ? ' <span style="font-size:12px">' + esc(r.fal.join(', ')) + '</span>' : ''}</td><td>${r.n ? fm(r.g, r.n) : '—'}</td><td>${r.nh ? fm(r.g, r.nh) : '—'}</td><td>${r.d ? fm(r.g, r.d) : '—'}</td><td class="tot">${r.rec > 0 ? fm(r.g, r.rec) : '—'}</td><td>${r.ult ? r.ult.slice(8, 10) + '/' + r.ult.slice(5, 7) : '—'}</td></tr>`).join('') + '</tbody></table></div></div>';
+  return h;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-opg]'); if (b) { st.opG = String(st.opG) === b.dataset.opg ? '' : b.dataset.opg; saveUI(); render(); } });
+document.addEventListener('change', e => { const m = { opV: 'opV', opG: 'opG', opT: 'opT', opD: 'opD' }[e.target.id]; if (m) { st[m] = e.target.value; saveUI(); render(); } });
 function render(){
   R = compute(CFG, SNAP);
   RPV = SNAP && SNAP.pv ? compute(CFG, { ...SNAP, real: SNAP.pv.real || {}, cob: SNAP.pv.cob || {} }) : null;
   if (CFG.ext) { R.sumV = CFG.ext.sumV; R.sumS = CFG.ext.sumS; R.vs.forEach(v => { v.prob = R.sumV ? v.total / R.sumV : null; }); }
   renderHeader(); renderTabs();
-  const v = { cierres: viewCierres, fresc: viewFresc, om: viewOM, pepsico: viewPepsico, pepeq: viewPepEq, cierre: viewCierre, resumen: viewResumen, cupones: viewCupones, marcas: viewMarcas, odia: viewOdia, plan: viewPlan, tost: viewTost, millas: viewMillas, cobertura: viewCobertura, batalla: viewBatalla, pgq: viewPGQ, pgqb: viewPGQB, gaona: viewGaona, litros: viewLitros, p10: viewP10, esp: viewEsp, inn: viewInn, analisis: viewAnalisis, supervisores: viewSupervisores, ficha: viewFicha, objetivos: viewObjetivos, reglas: viewReglas }[st.tab] || viewResumen;
+  const v = { opor: viewOpor, cierres: viewCierres, fresc: viewFresc, om: viewOM, pepsico: viewPepsico, pepeq: viewPepEq, cierre: viewCierre, resumen: viewResumen, cupones: viewCupones, marcas: viewMarcas, odia: viewOdia, plan: viewPlan, tost: viewTost, millas: viewMillas, cobertura: viewCobertura, batalla: viewBatalla, pgq: viewPGQ, pgqb: viewPGQB, gaona: viewGaona, litros: viewLitros, p10: viewP10, esp: viewEsp, inn: viewInn, analisis: viewAnalisis, supervisores: viewSupervisores, ficha: viewFicha, objetivos: viewObjetivos, reglas: viewReglas }[st.tab] || viewResumen;
   $('#view').innerHTML = v();
   if (st.tab === 'reglas' && SNAP && SNAP.por) showWho(SNAP.por);
 }
