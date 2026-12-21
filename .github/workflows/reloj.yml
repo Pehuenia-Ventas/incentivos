@@ -30,14 +30,14 @@ jobs:
           AR = ZoneInfo('America/Argentina/Buenos_Aires')
           SAB = {'2026-12-12', '2026-12-19', '2027-01-09'}  # sábados trabajados (igual que motor/sabados.txt)
           NO = {'2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'}  # días sin trabajo
-          HORAS = range(8, 17)  # 8:10 a 16:10 (pedido 11/12: la base se actualiza en punto)
+          HORAS = range(9, 17)  # 9:10 a 16:10 (pedido 11/12: la base se actualiza en punto; 22/12: antes de las 9 casi no hay pedidos)
           def slots(desde):
               for k in range(0, 10):
                   d = (desde + datetime.timedelta(days=k)).date()
                   if d.weekday() == 6 or d.isoformat() in NO: continue
                   if d.weekday() == 5 and d.isoformat() not in SAB: continue
-                  for h in HORAS:
-                      t = datetime.datetime(d.year, d.month, d.day, h, 10, tzinfo=AR)
+                  for h, mi in [(7, 30)] + [(x, 10) for x in HORAS]:  # 7:30 (pedido 22/12): relee el mes y manda los objetivos del día del bot cerca de las 8
+                      t = datetime.datetime(d.year, d.month, d.day, h, mi, tzinfo=AR)
                       if t >= desde: yield t
           def api(url, tok, body=None):
               r = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method='POST' if body is not None else 'GET',
